@@ -108,6 +108,7 @@ final class CaptionQueue {
     func remove(_ ids: Set<CaptionItem.ID>) {
         for item in items where ids.contains(item.id) {
             item.cancelTranscription()
+            item.forgetEdits()
             if exportingItem === item { cancelExport() }
         }
         exportPending.removeAll { ids.contains($0) }

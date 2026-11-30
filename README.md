@@ -58,6 +58,11 @@ video file with the captions burned in.
   with the next caption, insert a blank line, edit the timing, or delete. A caption with no text
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
   when the blank starts. "Rebuild from Transcript" regroups from the original words.
+- **Undo**: ⌘Z and ⇧⌘Z take back and redo caption edits (text, split, merge, blank line,
+  timing, speaker, delete, rebuild) and position changes (a new, moved or removed break, and
+  moving the captions; one drag is one step). While the cursor is in a caption ⌘Z undoes typing
+  as in any text box. The history is forgotten when the captions are generated, imported,
+  translated or regrouped again.
 - The preview plays the video through the same compositor the export uses, so what you see is
   what you get. ⌥Space plays and pauses, ⌥⌘← / ⌥⌘→ skip 5 s.
 - **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder
