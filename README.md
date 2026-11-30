@@ -51,7 +51,15 @@ video file with the captions burned in.
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
   when the blank starts. "Rebuild from Transcript" regroups from the original words.
 - The preview plays the video through the same compositor the export uses, so what you see is
-  what you get. ⌥Space plays and pauses, ⌥⌘← / ⌥⌘→ skip 5 s.
+  what you get.
+- **Keyboard playback**: whenever no text box has the cursor, Space plays and pauses, L plays
+  (again for double speed), J plays in reverse (again for double speed), K stops, ← / → step a
+  frame, ⇧← / ⇧→ skip, and ↑ / ↓ jump to the previous or next caption. Clicking outside a text
+  box, Return or Esc finishes a caption edit and gives the keys back to the player. ⌥Space and
+  ⌥⌘← / ⌥⌘→ work everywhere, including while typing. Settings › Controls changes each key (it
+  warns when a key is taken by a menu command or a macOS shortcut), sets the skip interval, and
+  has a Classic style with only the menu shortcuts. Reverse runs at a few frames per second on
+  long-GOP video: the player has to decode back from the previous keyframe.
 - **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder
   is added to the queue, captioned with the default style, position and controls, and exported
   with the Export settings, then announced with a notification. Files already in the folder when
@@ -138,6 +146,12 @@ play it fine, and the iOS 26 simulators do too; it is a known Xcode 27 simulator
 - The window's detail and inspector columns are wrapped in a `GeometryReader` on purpose: without
   it, the transport bar's minimum size fed back into the split view and AppKit threw
   "more Update Constraints in Window passes than there are views in the window".
+- `KeyboardController` (Mac) holds two local event monitors. Key presses for the main window go
+  through `ShortcutRules.decision`: typing when the first responder is an `NSText` (the field
+  editor), playback otherwise, never while an input method is composing. Left clicks outside a
+  text box resign the first responder so the keys return to the player. `ControlSettings` stores
+  the style, `PlaybackShortcuts` and skip interval; `TakenShortcuts` reads the menu bar and
+  `CopySymbolicHotKeys` for the conflict check. `CAPTIONER_DEBUG_KEYS=l,l,k` presses keys.
 - `OTHER_LDFLAGS` links AVKit, AVFoundation and Speech explicitly (see Transcriber's notes on
   `VideoPlayer` aborting when only the SwiftUI overlay is linked).
 - Debug-only helpers for working without a screen: `CAPTIONER_SNAPSHOT=/path.png` (with
