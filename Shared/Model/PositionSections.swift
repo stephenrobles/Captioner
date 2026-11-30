@@ -24,6 +24,16 @@ nonisolated extension Array where Element == PositionBreak {
         return index
     }
 
+    /// Keeps a break on the caption it was started at when that caption's start moves, so
+    /// retiming the first caption of a section never drops it into the section before. The
+    /// break stays put if the move would carry it past a neighbouring break.
+    mutating func captionMoved(from oldStart: TimeInterval, to newStart: TimeInterval) {
+        guard oldStart != newStart, let index = firstIndex(where: { $0.time == oldStart }) else { return }
+        if index > 0, newStart <= self[index - 1].time { return }
+        if index + 1 < count, newStart >= self[index + 1].time { return }
+        self[index].time = newStart
+    }
+
     /// The captions in order, with a divider before the first caption that starts at or after
     /// each break. A break nothing starts after still gets its divider, at the end.
     func listRows(for captions: [Caption]) -> [PositionListRow] {

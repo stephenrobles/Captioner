@@ -451,8 +451,13 @@ final class CaptionItem: Identifiable {
 
     func retime(_ captionID: UUID, start: TimeInterval, end: TimeInterval) {
         guard let index = captions.firstIndex(where: { $0.id == captionID }) else { return }
+        let oldStart = captions[index].start
         captions[index] = captions[index].retimed(start: start, end: end)
         captions = CaptionBuilder.normalized(captions)
+        // A position that begins at this caption moves with it.
+        if !positionBreaks.isEmpty, let moved = captions.first(where: { $0.id == captionID }) {
+            positionBreaks.captionMoved(from: oldStart, to: moved.start)
+        }
         hasEdits = true
     }
 }

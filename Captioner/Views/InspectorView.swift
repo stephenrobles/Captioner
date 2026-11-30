@@ -389,9 +389,14 @@ private struct PositionControls: View {
     @Bindable var item: CaptionItem
     @Binding var showPositionFor: FrameOrientation?
     @Environment(AppState.self) private var appState
+    /// The section a slider is being dragged in, so it keeps changing that one if the playhead
+    /// moves into the next section meanwhile.
+    @State private var editingSection: Int?
 
     var body: some View {
-        let section = item.sectionIndex(at: appState.player.currentTime)
+        // With a single position there is nothing to follow, so the player's clock is not read.
+        let section = item.positionBreaks.isEmpty ? 0 : editingSection ?? item.sectionIndex(at: appState.player.currentTime)
+        let pin: (Bool) -> Void = { editing in editingSection = editing ? section : nil }
         Section {
             let orientation = showPositionFor ?? item.orientation
             Picker("Frame", selection: Binding(get: { orientation }, set: { showPositionFor = $0 })) {
@@ -408,7 +413,7 @@ private struct PositionControls: View {
             })
             LabeledContent("Vertical") {
                 HStack {
-                    Slider(value: binding.vertical, in: 0.05...0.97)
+                    Slider(value: binding.vertical, in: 0.05...0.97, onEditingChanged: pin)
                     Text("\(Int(binding.wrappedValue.vertical * 100))%")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -422,10 +427,10 @@ private struct PositionControls: View {
             }
             .pickerStyle(.segmented)
             LabeledContent("Side margin") {
-                Slider(value: binding.horizontalInset, in: 0...0.2)
+                Slider(value: binding.horizontalInset, in: 0...0.2, onEditingChanged: pin)
             }
             LabeledContent("Max width") {
-                Slider(value: binding.maxWidth, in: 0.4...1)
+                Slider(value: binding.maxWidth, in: 0.4...1, onEditingChanged: pin)
             }
             HStack {
                 Text(item.positionBreaks.isEmpty ? "Drag the caption in the preview to move it." : "Changes apply to the position at the playhead.")
