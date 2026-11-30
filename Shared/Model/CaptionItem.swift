@@ -406,7 +406,10 @@ final class CaptionItem: Identifiable {
 
     func retime(_ captionID: UUID, start: TimeInterval, end: TimeInterval) {
         guard let index = captions.firstIndex(where: { $0.id == captionID }) else { return }
+        // An end that was moved is an end that was chosen: the caption stops holding past it.
+        let endMoved = abs(end - captions[index].end) > 0.001
         captions[index] = captions[index].retimed(start: start, end: end)
+        if endMoved { captions[index].endsOnTime = true }
         captions = CaptionBuilder.normalized(captions)
         hasEdits = true
     }
