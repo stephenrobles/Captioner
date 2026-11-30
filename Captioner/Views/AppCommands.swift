@@ -57,6 +57,7 @@ struct AppCommands: Commands {
                 guard let selected else { return }
                 for other in queue.items where other !== selected {
                     other.style = selected.style
+                    other.forgetEdits()
                     other.placement = selected.placement
                     other.textOptions = selected.textOptions
                     other.watermark = selected.watermark

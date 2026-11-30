@@ -47,6 +47,11 @@ final class CaptionQueue {
         var added: [CaptionItem] = []
         for url in videos where !items.contains(where: { $0.url == url }) {
             let item = CaptionItem(url: url, settings: settings)
+            item.willRestore = { [weak self, weak item] in
+                guard let self, let item else { return }
+                Self.endTextEditing()
+                if selectedID != item.id { selectedID = item.id }
+            }
             items.append(item)
             added.append(item)
         }
@@ -109,12 +114,20 @@ final class CaptionQueue {
         for item in items where ids.contains(item.id) {
             item.cancelTranscription()
             item.forgetEdits()
+            item.willRestore = nil
             if exportingItem === item { cancelExport() }
         }
         exportPending.removeAll { ids.contains($0) }
         items.removeAll { ids.contains($0.id) }
         if let selectedID, ids.contains(selectedID) { self.selectedID = items.first?.id }
         pumpTranscription()
+    }
+
+    /// Finishes whatever text box is being typed in, saving it, before an undo changes the captions.
+    private static func endTextEditing() {
+        #if os(macOS)
+        if let window = NSApp.keyWindow, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+        #endif
     }
 
     func clearError() {

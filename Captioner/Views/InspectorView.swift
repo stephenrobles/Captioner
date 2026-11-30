@@ -336,6 +336,8 @@ struct InspectorView: View {
     private func applyToAll() {
         for other in queue.items where other !== item {
             other.style = item.style
+            // An undo puts the position back with the captions; this change is not one of its steps.
+            other.forgetEdits()
             other.placement = item.placement
             other.textOptions = item.textOptions
             other.watermark = item.watermark

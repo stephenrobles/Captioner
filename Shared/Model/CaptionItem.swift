@@ -98,6 +98,8 @@ final class CaptionItem: Identifiable {
 
     /// The window's undo manager while this video is in the editor; edits register with it.
     @ObservationIgnored weak var undoManager: UndoManager?
+    /// Called just before an undo or redo changes this video.
+    @ObservationIgnored var willRestore: (() -> Void)?
     @ObservationIgnored private var lastPlacementEdit: (section: Int, at: Date)?
 
     /// Called whenever the rendered captions change; the preview uses it to repaint a paused frame.
@@ -181,17 +183,24 @@ final class CaptionItem: Identifiable {
         EditState(captions: captions, hasEdits: hasEdits, positionBreaks: positionBreaks, placement: placement)
     }
 
-    /// Runs an edit and, when it changed something, registers how to take it back.
-    private func undoable(_ name: String, _ change: () -> Void) {
+    /// Runs an edit and, when it changed something, registers how to take it back. Returns
+    /// whether it did.
+    @discardableResult private func undoable(_ name: String, _ change: () -> Void) -> Bool {
+        // Any other edit ends a run of position changes: the next one is a step of its own.
+        lastPlacementEdit = nil
         let before = editState
         change()
-        guard let undoManager, editState != before else { return }
+        guard let undoManager, editState != before else { return false }
         undoManager.registerUndo(withTarget: self) { $0.restore(before, name: name) }
         undoManager.setActionName(name)
+        return true
     }
 
     /// Puts `state` back. Registering the current state on the way makes the undo redoable.
     private func restore(_ state: EditState, name: String) {
+        // Finish a caption edit in progress and bring this video to the front, so an undo is
+        // never applied to text being typed or to a video that is not showing.
+        willRestore?()
         let current = editState
         undoManager?.registerUndo(withTarget: self) { $0.restore(current, name: name) }
         undoManager?.setActionName(name)
@@ -229,11 +238,15 @@ final class CaptionItem: Identifiable {
                 positionBreaks[index - 1].placement = newValue
             }
         }
-        // A drag sends a stream of changes; the first one remembers where the captions were.
+        // A drag sends a stream of changes; the first one that moves anything remembers where
+        // the captions were, and the rest of the drag belongs to that step.
         let now = Date()
-        let continuing = lastPlacementEdit.map { $0.section == index && now.timeIntervalSince($0.at) < 1 } ?? false
-        lastPlacementEdit = (index, now)
-        if continuing { apply() } else { undoable("Move Captions", apply) }
+        if let last = lastPlacementEdit, last.section == index, now.timeIntervalSince(last.at) < 1 {
+            apply()
+            lastPlacementEdit = (index, now)
+        } else if undoable("Move Captions", apply) {
+            lastPlacementEdit = (index, now)
+        }
     }
 
     /// Whether a new position can begin at this caption: not at the first one, which already
