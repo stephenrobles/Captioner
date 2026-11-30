@@ -13,9 +13,12 @@ final class PlayerController {
     private(set) var duration: TimeInterval = 0
     private(set) var isPlaying = false
     private(set) var isLoaded = false
+    /// The player's speed right now: 1 at normal speed, 2 at double, negative in reverse, 0 paused.
+    private(set) var rate: Float = 0
 
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var statusCancellable: AnyCancellable?
+    @ObservationIgnored private var rateCancellable: AnyCancellable?
     @ObservationIgnored private var makeComposition: (() -> AVVideoComposition?)?
     @ObservationIgnored private var refreshScheduled = false
 
@@ -24,6 +27,9 @@ final class PlayerController {
         statusCancellable = player.publisher(for: \.timeControlStatus)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in self?.isPlaying = status != .paused }
+        rateCancellable = player.publisher(for: \.rate)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] rate in self?.rate = rate }
     }
 
     /// `makeComposition` is called again whenever a paused frame has to be repainted.
@@ -36,7 +42,10 @@ final class PlayerController {
         player.replaceCurrentItem(with: item)
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                self?.currentTime = time.seconds
+                guard let self else { return }
+                self.currentTime = time.seconds
+                // Playing backwards runs into the start; the player would sit there "playing".
+                if Self.shouldStopReverse(rate: self.player.rate, time: time.seconds) { self.player.pause() }
             }
         }
         isLoaded = true
@@ -80,6 +89,47 @@ final class PlayerController {
 
     func pause() {
         player.pause()
+    }
+
+    // MARK: - Shuttle
+
+    /// The speed after pressing the forward (L) or reverse (J) key: the first press plays that
+    /// way at normal speed, a second doubles it, and that is as fast as it goes.
+    nonisolated static func shuttleRate(from current: Float, forward: Bool) -> Float {
+        if forward { return current == 1 || current == 2 ? 2 : 1 }
+        return current == -1 || current == -2 ? -2 : -1
+    }
+
+    nonisolated static func shouldStopReverse(rate: Float, time: TimeInterval) -> Bool {
+        rate < 0 && time <= 0
+    }
+
+    /// Plays at `rate`; negative plays in reverse. Forward from the end starts over, and there
+    /// is nothing to play in reverse from the start.
+    func play(rate newRate: Float) {
+        guard isLoaded, newRate != 0 else { return }
+        if newRate > 0 {
+            if duration > 0, currentTime >= duration - 0.05 { seek(to: 0) }
+        } else if currentTime <= 0 {
+            return
+        }
+        player.rate = newRate
+    }
+
+    func shuttle(forward: Bool) {
+        play(rate: Self.shuttleRate(from: isPlaying ? rate : 0, forward: forward))
+    }
+
+    /// Pauses; the next play starts at normal speed again.
+    func stop() {
+        player.pause()
+    }
+
+    /// Pauses and moves `count` frames, back when negative.
+    func stepFrame(by count: Int) {
+        guard isLoaded, count != 0 else { return }
+        player.pause()
+        player.currentItem?.step(byCount: count)
     }
 
     func seek(to time: TimeInterval, thenPlay: Bool = false) {
