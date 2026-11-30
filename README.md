@@ -49,7 +49,10 @@ video file with the captions burned in.
   place (word timings are shared out again by length), right-click to split before a word, merge
   with the next caption, insert a blank line, edit the timing, or delete. A caption with no text
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
-  when the blank starts. "Rebuild from Transcript" regroups from the original words.
+  when the blank starts. A caption stays up until the next one begins (or for the hold time
+  when nothing follows), so recognized speech does not flicker between phrases; once its end has
+  been moved, on the timeline or in Edit Timing, it leaves at that end instead. "Rebuild from
+  Transcript" regroups from the original words.
 - The preview plays the video through the same compositor the export uses, so what you see is
   what you get. ⌥Space plays and pauses, ⌥⌘← / ⌥⌘→ skip 5 s.
 - **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder

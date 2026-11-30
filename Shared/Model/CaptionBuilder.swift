@@ -151,7 +151,7 @@ nonisolated enum CaptionBuilder {
         guard wordIndex > 0, wordIndex < caption.words.count else { return captions }
         var result = captions
         result[index] = Caption(id: caption.id, words: Array(caption.words[..<wordIndex]), speaker: caption.speaker)
-        result.insert(Caption(words: Array(caption.words[wordIndex...]), speaker: caption.speaker), at: index + 1)
+        result.insert(Caption(words: Array(caption.words[wordIndex...]), speaker: caption.speaker, endsOnTime: caption.endsOnTime), at: index + 1)
         return result
     }
 
@@ -159,7 +159,8 @@ nonisolated enum CaptionBuilder {
     static func mergeWithNext(_ captions: [Caption], at index: Int) -> [Caption] {
         guard captions.indices.contains(index), index + 1 < captions.count else { return captions }
         var result = captions
-        let merged = Caption(id: captions[index].id, words: captions[index].words + captions[index + 1].words, speaker: captions[index].speaker)
+        let merged = Caption(id: captions[index].id, words: captions[index].words + captions[index + 1].words, speaker: captions[index].speaker,
+                             endsOnTime: captions[index + 1].endsOnTime)
         result[index] = merged
         result.remove(at: index + 1)
         return result
