@@ -27,6 +27,9 @@ struct CaptionTimelineView: View {
     private static let edgePoints: CGFloat = 10
     private static let sidePadding: CGFloat = 12
     private static let maximumPointsPerSecond: CGFloat = 400
+    /// The strip's own coordinates. Block drags are measured in it, not in the block's: a block
+    /// moves as it is dragged, and a drag measured in a space that moves with it chases itself.
+    private static let dragSpace = "timeline"
 
     private var duration: TimeInterval { item.duration }
     private var contentWidth: CGFloat { CGFloat(duration) * pointsPerSecond + Self.sidePadding * 2 }
@@ -54,6 +57,7 @@ struct CaptionTimelineView: View {
                     playhead(height: height)
                 }
                 .frame(width: contentWidth, height: height, alignment: .topLeading)
+                .coordinateSpace(.named(Self.dragSpace))
             }
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, rect in visible = rect }
@@ -137,7 +141,7 @@ struct CaptionTimelineView: View {
                 let span = draggedSpan(for: caption)
                 CaptionBlock(caption: caption, start: span.start, end: span.end, pointsPerSecond: pointsPerSecond,
                              color: blockColor(for: caption), textColor: blockTextColor(for: caption), isSelected: appState.selectedCaptionID == caption.id,
-                             isDragging: drag?.id == caption.id)
+                             isDragging: drag?.id == caption.id, cursorLocked: drag != nil)
                     .contentShape(Rectangle())
                     .onTapGesture { select(caption) }
                     #if os(macOS)
@@ -202,13 +206,16 @@ struct CaptionTimelineView: View {
     /// block never crosses its neighbours, never gets shorter than a quarter second, and snaps
     /// to the neighbours' edges and the playhead.
     private func blockDrag(index: Int, caption: Caption) -> some Gesture {
-        DragGesture(minimumDistance: 2)
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.dragSpace))
             .onChanged { value in update(value, index: index, caption: caption) }
             .onEnded { value in
                 // The last change can lag the lift, so measure once more from where the touch ended.
                 update(value, index: index, caption: caption)
                 guard let current = drag else { return }
                 drag = nil
+                #if os(macOS)
+                NSCursor.arrow.set()
+                #endif
                 if current.start != caption.start || current.end != caption.end {
                     item.retime(caption.id, start: current.start, end: current.end)
                 }
@@ -220,8 +227,14 @@ struct CaptionTimelineView: View {
                 if drag == nil {
                     let width = CGFloat(caption.duration) * pointsPerSecond
                     let edge = min(Self.edgePoints, width / 3)
-                    let mode: BlockDrag.Mode = value.startLocation.x < edge ? .leading : (value.startLocation.x > width - edge ? .trailing : .move)
+                    // Where in the block the drag began: the strip's x less the block's own.
+                    let grabbed = value.startLocation.x - (Self.sidePadding + CGFloat(caption.start) * pointsPerSecond)
+                    let mode: BlockDrag.Mode = grabbed < edge ? .leading : (grabbed > width - edge ? .trailing : .move)
                     drag = BlockDrag(id: caption.id, mode: mode, start: caption.start, end: caption.end)
+                    #if os(macOS)
+                    // The cursor says what the drag does until it ends, whatever passes under it.
+                    (mode == .move ? NSCursor.closedHand : NSCursor.resizeLeftRight).set()
+                    #endif
                     appState.selectedCaptionID = caption.id
                     player.pause()
                 }
@@ -383,6 +396,8 @@ private struct CaptionBlock: View {
     let textColor: Color
     let isSelected: Bool
     let isDragging: Bool
+    /// A block is being dragged: hovering must not change the cursor under it.
+    var cursorLocked = false
 
     private var width: CGFloat { max(4, CGFloat(end - start) * pointsPerSecond) }
 
@@ -408,6 +423,13 @@ private struct CaptionBlock: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(.white, lineWidth: 2)
             }
+        }
+        .padding(.horizontal, 1)
+        .frame(width: width, height: 30)
+        // The times ride above the block as an overlay. Inside the stack, a label wider than a
+        // short block stretched the stack, and the block was drawn as wide as its label: the
+        // bar then showed neither where the caption started nor where it would end.
+        .overlay(alignment: .topLeading) {
             if isDragging {
                 Text("\(TimeFormat.cue(start)) – \(TimeFormat.cue(end))")
                     .font(.caption2.monospacedDigit())
@@ -416,13 +438,13 @@ private struct CaptionBlock: View {
                     .background(.black.opacity(0.75), in: Capsule())
                     .foregroundStyle(.white)
                     .fixedSize()
-                    .offset(y: -28)
+                    .offset(y: -22)
+                    .allowsHitTesting(false)
             }
         }
-        .padding(.horizontal, 1)
-        .frame(width: width, height: 30)
         #if os(macOS)
         .onContinuousHover { phase in
+            guard !cursorLocked else { return }
             switch phase {
             case .active(let point):
                 let edge = min(10, width / 3)
