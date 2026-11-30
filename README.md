@@ -61,9 +61,9 @@ video file with the captions burned in.
   as SubRip (.srt), WebVTT (.vtt) or plain text (.txt), with the transcription controls applied and
   blank lines left out (they become paragraph breaks in the text). `SubtitleWriter` is the shared
   writer; the Android app produces the same files.
-- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` next to the original
-  or into the output folder chosen in Settings › Folders, at the source resolution and frame rate with the audio
-  passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
+- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` to the output
+  folder set in Settings › Folders, Same as Source (the default) or a custom folder, at the
+  source resolution and frame rate with the audio passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
 - Everything runs locally. The first use of a language downloads Apple's speech model for it.
 
 ## iPhone and iPad

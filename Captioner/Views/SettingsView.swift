@@ -66,13 +66,13 @@ struct SettingsView: View {
             Tab("Folders", systemImage: "folder") {
                 Form {
                     Section {
-                        Picker("Save exports", selection: $settings.exportLocation) {
+                        Picker("Save to", selection: $settings.exportLocation) {
                             ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         if settings.exportLocation == .folder {
-                            LabeledContent("Folder") {
+                            LabeledContent("Custom folder") {
                                 HStack {
-                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not chosen")
+                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "None selected")
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -83,7 +83,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Output Folder")
                     } footer: {
-                        Text("Where exported videos go: beside each original, or all in one folder. Videos from watched folders are saved the same way.")
+                        Text("Same as Source saves each exported video in the folder its source file is in. Custom Folder saves them all in one place. Videos from watched folders are saved the same way.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -123,7 +123,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "Choose where exported videos are saved."
+        panel.message = "Choose the output folder for exported videos."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.exportFolderPath = url.path
     }

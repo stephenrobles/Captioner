@@ -6,8 +6,8 @@ nonisolated enum ExportLocation: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .nextToOriginal: "Next to the original"
-        case .folder: "A folder you choose"
+        case .nextToOriginal: "Same as Source"
+        case .folder: "Custom Folder"
         }
     }
 }
