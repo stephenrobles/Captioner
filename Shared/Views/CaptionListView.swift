@@ -64,12 +64,29 @@ struct CaptionListView: View {
                                            sectionColor: item.positionBreaks.isEmpty ? nil : PositionSectionColor.color(forSection: section),
                                            onSeek: { appState.selectedCaptionID = caption.id; player.seek(to: caption.start) },
                                            onEditTiming: { timingCaption = caption })
+                                    #if os(macOS)
+                                    .modifier(PositionBreakDropTarget(item: item, caption: caption))
+                                    #endif
                                     .id(caption.id)
                                     .listRowSeparator(.hidden)
                                     .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
                             case .divider(let position, let section):
                                 PositionDividerRow(number: section + 1, color: PositionSectionColor.color(forSection: section))
+                                    #if os(macOS)
+                                    .draggable(PositionBreakDrag(id: position.id)) {
+                                        PositionDividerRow(number: section + 1, color: PositionSectionColor.color(forSection: section))
+                                            .frame(width: 220)
+                                    }
+                                    .help("Drag onto a caption to start this position there")
+                                    #endif
                                     .contextMenu {
+                                        let up = item.captionForMovingPositionBreak(position.id, by: -1)
+                                        let down = item.captionForMovingPositionBreak(position.id, by: 1)
+                                        Button("Move Break Up") { if let up { item.movePositionBreak(position.id, toCaption: up) } }
+                                            .disabled(up == nil)
+                                        Button("Move Break Down") { if let down { item.movePositionBreak(position.id, toCaption: down) } }
+                                            .disabled(down == nil)
+                                        Divider()
                                         Button("Remove Position Break") { item.removePositionBreak(position.id) }
                                     }
                                     .id(position.id)

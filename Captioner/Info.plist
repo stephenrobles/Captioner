@@ -25,5 +25,18 @@
 	<string>https://beardfm.app/captioner/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>IOZ//IFwXMMTJ2IR0ty+0bCvVKufhfJ1XRQy3XelIhA=</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Captioner Position Break</string>
+			<key>UTTypeIdentifier</key>
+			<string>fm.beard.Captioner.position-break</string>
+		</dict>
+	</array>
 </dict>
 </plist>

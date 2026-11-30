@@ -198,6 +198,30 @@ final class CaptionItem: Identifiable {
         positionBreaks.insert(position, at: section)
     }
 
+    /// Whether break `id` can begin at this caption instead. Never at the first caption, which
+    /// opens the video, and never past a neighbouring break.
+    func canMovePositionBreak(_ id: UUID, toCaption captionID: UUID) -> Bool {
+        guard let index = captions.firstIndex(where: { $0.id == captionID }), index > 0 else { return false }
+        return positionBreaks.canMove(id, to: captions[index].start)
+    }
+
+    /// Moves a break so its position begins at this caption.
+    @discardableResult func movePositionBreak(_ id: UUID, toCaption captionID: UUID) -> Bool {
+        guard canMovePositionBreak(id, toCaption: captionID), let caption = captions.first(where: { $0.id == captionID }) else { return false }
+        return positionBreaks.move(id, to: caption.start)
+    }
+
+    /// The caption a break would begin at after moving `offset` rows up (-1) or down (1) in
+    /// the list; nil when it cannot move that way.
+    func captionForMovingPositionBreak(_ id: UUID, by offset: Int) -> UUID? {
+        guard let index = positionBreaks.firstIndex(where: { $0.id == id }) else { return nil }
+        let current = positionBreaks.captionIndex(after: index, in: captions)
+        if current == nil, offset > 0 { return nil }
+        let target = (current ?? captions.count) + offset
+        guard captions.indices.contains(target), canMovePositionBreak(id, toCaption: captions[target].id) else { return nil }
+        return captions[target].id
+    }
+
     /// Removes a break; its captions fall back to the position before it.
     func removePositionBreak(_ id: UUID) {
         positionBreaks.removeAll { $0.id == id }

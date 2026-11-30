@@ -27,7 +27,8 @@ video file with the captions burned in.
   everything from that caption on its own position, until the next break. A divider and a colored
   edge mark each section in the caption list, and a colored band under the timeline ruler shows
   where they fall. The Position controls and dragging in the preview change the section at the
-  playhead; right-click a divider to remove its break. A break is kept as a time, so it survives
+  playhead; drag a divider onto another caption (or right-click it for Move Break Up / Down) to
+  start the position there instead, and right-click a divider to remove its break. A break is kept as a time, so it survives
   "Rebuild from Transcript", and a caption stays in the position of the section it starts in, so
   it never moves while it is on screen. Style and size stay the same across sections.
 - **Transcription controls**: show punctuation, title case, show curse words. They apply when
