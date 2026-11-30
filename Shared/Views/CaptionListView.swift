@@ -13,6 +13,21 @@ struct CaptionListView: View {
         item.captions.index(at: player.currentTime)
     }
 
+    /// A caption or a position divider, with an identity that survives edits around it.
+    private struct Entry: Identifiable {
+        let id: UUID
+        let row: PositionListRow
+    }
+
+    private var entries: [Entry] {
+        item.positionBreaks.listRows(for: item.captions).map { row in
+            switch row {
+            case .caption(let index, _): Entry(id: item.captions[index].id, row: row)
+            case .divider(let position, _): Entry(id: position.id, row: row)
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -41,13 +56,26 @@ struct CaptionListView: View {
             } else {
                 ScrollViewReader { proxy in
                     List {
-                        ForEach(Array(item.captions.enumerated()), id: \.element.id) { index, caption in
-                            CaptionRow(caption: caption, isCurrent: index == currentIndex, isSelected: appState.selectedCaptionID == caption.id, item: item,
-                                       onSeek: { appState.selectedCaptionID = caption.id; player.seek(to: caption.start) },
-                                       onEditTiming: { timingCaption = caption })
-                                .id(caption.id)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                        ForEach(entries) { entry in
+                            switch entry.row {
+                            case .caption(let index, let section):
+                                let caption = item.captions[index]
+                                CaptionRow(caption: caption, isCurrent: index == currentIndex, isSelected: appState.selectedCaptionID == caption.id, item: item,
+                                           sectionColor: item.positionBreaks.isEmpty ? nil : PositionSectionColor.color(forSection: section),
+                                           onSeek: { appState.selectedCaptionID = caption.id; player.seek(to: caption.start) },
+                                           onEditTiming: { timingCaption = caption })
+                                    .id(caption.id)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                            case .divider(let position, let section):
+                                PositionDividerRow(number: section + 1, color: PositionSectionColor.color(forSection: section))
+                                    .contextMenu {
+                                        Button("Remove Position Break") { item.removePositionBreak(position.id) }
+                                    }
+                                    .id(position.id)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                            }
                         }
                     }
                     .listStyle(.plain)
@@ -168,6 +196,8 @@ struct CaptionRow: View {
     let isCurrent: Bool
     var isSelected = false
     let item: CaptionItem
+    /// The colour of the caption's position section; nil while the video has a single position.
+    var sectionColor: Color? = nil
     let onSeek: () -> Void
     let onEditTiming: () -> Void
 
@@ -215,6 +245,14 @@ struct CaptionRow: View {
                     .strokeBorder(Color.accentColor.opacity(0.6), lineWidth: 1.5)
             }
         }
+        .overlay(alignment: .leading) {
+            if let sectionColor {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(sectionColor)
+                    .frame(width: 3)
+                    .padding(.vertical, 3)
+            }
+        }
         .onAppear { text = caption.text }
         .contextMenu {
             if caption.words.count > 1 {
@@ -227,6 +265,10 @@ struct CaptionRow: View {
             Button("Merge with Next") { item.mergeWithNext(caption.id) }
                 .disabled(item.captions.last?.id == caption.id)
             Button("Insert Blank Line After") { item.insertBlank(after: caption.id) }
+            #if os(macOS)
+            Button("Start New Position Here") { item.startPosition(at: caption.id) }
+                .disabled(!item.canStartPosition(at: caption.id))
+            #endif
             Button("Edit Timing…") { onEditTiming() }
             if item.speakerMode.isOn {
                 Menu("Speaker") {

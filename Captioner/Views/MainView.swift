@@ -163,9 +163,23 @@ struct ItemDetailView: View {
             if let seconds = env["CAPTIONER_DEBUG_SEEK"].flatMap(Double.init) { appState.player.seek(to: seconds) }
         }
         // Development aid: CAPTIONER_DEBUG_TRANSLATE=es translates each video as soon as its captions are ready.
+        // CAPTIONER_DEBUG_POSITIONS=3:0.2,6:0.5 starts a new position at the fourth and seventh captions (counted
+        // from zero), with the captions 20% and 50% of the way down the frame.
         .onChange(of: item.status) { _, status in
             if status == .ready, item.translation == nil, let code = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_TRANSLATE"] {
                 appState.translate(item, to: Locale.Language(identifier: code))
+            }
+            if status == .ready, item.positionBreaks.isEmpty, let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_POSITIONS"] {
+                for entry in list.split(separator: ",") {
+                    let parts = entry.split(separator: ":")
+                    guard parts.count == 2, let index = Int(parts[0]), let vertical = Double(parts[1]), item.captions.indices.contains(index) else { continue }
+                    let caption = item.captions[index]
+                    item.startPosition(at: caption.id)
+                    let section = item.positionBreaks.sectionIndex(at: caption.start)
+                    var placement = item.placement(inSection: section)
+                    placement[item.orientation].vertical = vertical
+                    item.setPlacement(placement, inSection: section)
+                }
             }
         }
         #endif
