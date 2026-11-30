@@ -240,7 +240,9 @@ struct CaptionRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
-                .onChange(of: caption.text) { _, new in if !focused { text = new } }
+                // The caption changed underneath the field (split, merge, translation): show the new
+                // text even while it has focus, or the old text would be saved back when focus leaves.
+                .onChange(of: caption.text) { _, new in text = new }
                 #if os(iOS)
                 // Captions are single lines: Return commits and puts the keyboard away instead of adding a line.
                 .submitLabel(.done)
