@@ -107,12 +107,35 @@ struct CaptionTimelineView: View {
                 time += step / 2
             }
         }
+        .overlay { positionBand }
         .contentShape(Rectangle())
         #if os(macOS)
         .gesture(scrubGesture)
         #else
         .highPriorityGesture(scrubGesture)
         #endif
+    }
+
+    /// The position sections as a thin band along the bottom of the ruler, with a tick where
+    /// each one begins. Nothing is drawn for a video with a single position.
+    @ViewBuilder private var positionBand: some View {
+        let breaks = item.positionBreaks
+        if !breaks.isEmpty, pointsPerSecond > 0 {
+            Canvas { context, size in
+                let edges = [0] + breaks.map(\.time) + [max(duration, breaks.last?.time ?? 0)]
+                for section in 0..<(edges.count - 1) {
+                    let from = Self.sidePadding + CGFloat(edges[section]) * pointsPerSecond
+                    let to = Self.sidePadding + CGFloat(edges[section + 1]) * pointsPerSecond
+                    guard to > from else { continue }
+                    let color = PositionSectionColor.color(forSection: section)
+                    context.fill(Path(CGRect(x: from, y: size.height - 3, width: to - from, height: 3)), with: .color(color))
+                    if section > 0 {
+                        context.fill(Path(CGRect(x: from, y: 0, width: 1, height: size.height)), with: .color(color))
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     /// The label spacing that keeps labels at least 70 points apart.

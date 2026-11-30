@@ -135,6 +135,20 @@ final class CaptionQueue {
             self?.transcribingItem = nil
             self?.pumpTranscription()
             #if DEBUG
+            // Development aid: CAPTIONER_DEBUG_POSITIONS=3:0.2,6:0.5 starts a new position at the fourth and seventh
+            // captions (counted from zero), with the captions 20% and 50% of the way down the frame.
+            if let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_POSITIONS"], let next, next.status == .ready {
+                for entry in list.split(separator: ",") {
+                    let parts = entry.split(separator: ":")
+                    guard parts.count == 2, let index = Int(parts[0]), let vertical = Double(parts[1]), next.captions.indices.contains(index) else { continue }
+                    let caption = next.captions[index]
+                    next.startPosition(at: caption.id)
+                    let section = next.positionBreaks.sectionIndex(at: caption.start)
+                    var placement = next.placement(inSection: section)
+                    placement[next.orientation].vertical = vertical
+                    next.setPlacement(placement, inSection: section)
+                }
+            }
             // Development aid: CAPTIONER_DEBUG_AUTOEXPORT=1 exports each video as soon as its captions are ready.
             // "2" exports twice in a row, to exercise exporting the same video again.
             if let mode = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_AUTOEXPORT"], mode == "1" || mode == "2", let next, next.status == .ready {

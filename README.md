@@ -23,6 +23,13 @@ video file with the captions burned in.
 - **Position** is kept separately for 16:9 and 9:16 frames: a vertical slider, left / center /
   right alignment, side margin and maximum width. Drag the caption in the preview to move it.
   Defaults: three quarters of the way down a portrait frame, near the bottom of a landscape one.
+- **Position sections** (Mac): right-click a caption and choose "Start New Position Here" to give
+  everything from that caption on its own position, until the next break. A divider and a colored
+  edge mark each section in the caption list, and a colored band under the timeline ruler shows
+  where they fall. The Position controls and dragging in the preview change the section at the
+  playhead; right-click a divider to remove its break. A break is kept as a time, so it survives
+  "Rebuild from Transcript", and a caption stays in the position of the section it starts in, so
+  it never moves while it is on screen. Style and size stay the same across sections.
 - **Transcription controls**: show punctuation, title case, show curse words. They apply when
   captions are drawn, so toggling them never loses an edit. With curse words hidden the engine's
   own etiquette replacements are requested as well, so generating again restores the words.
@@ -144,7 +151,8 @@ play it fine, and the iOS 26 simulators do too; it is a known Xcode 27 simulator
   `CAPTIONER_SNAPSHOT_DELAY` seconds) writes a picture of the window plus a `.tree.txt` view
   dump; `CAPTIONER_DEBUG_AUTOEXPORT=1` exports each video as soon as its captions are ready (`2` exports
   it twice); `CAPTIONER_DEBUG_OPEN=/a.mp4:/b.mp4` adds videos at launch; `CAPTIONER_DEBUG_TRANSLATE=es`
-  translates each video once its captions are ready. When testing from a shell
+  translates each video once its captions are ready; `CAPTIONER_DEBUG_POSITIONS=3:0.2,6:0.5` starts a new
+  position at those captions (counted from zero) at that height. When testing from a shell
   while the app is also running from Xcode, kill only your own PID, never `pkill -x Captioner`.
   Set `exportLocation` / `exportFolderPath` with `defaults write fm.beard.Captioner …` to keep
   test exports out of the source folder.
