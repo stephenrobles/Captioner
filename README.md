@@ -5,6 +5,42 @@ Apple's on-device speech engine (the `SpeechAnalyzer` / `SpeechTranscriber` API 
 groups the words into short captions, lets you fix the text and pick a style, and exports a new
 video file with the captions burned in.
 
+## This fork
+
+This is a fork of [stephenrobles/Captioner](https://github.com/stephenrobles/Captioner) with
+extra editing features for the Mac app. The original app, its design and nearly all of the code
+are Stephen Robles's work; see his repository for releases and the App Store version.
+
+What this fork adds:
+
+- **Position sections**: different caption positions within one video. Right-click a caption
+  and choose "Start New Position Here", drag the divider to move the break, and set each
+  section's position with the usual controls. For videos that cut between layouts, such as
+  full screen and split screen.
+- **Keyboard playback**: Space, J, K, L and the arrow keys drive the player whenever you are
+  not typing in a caption, with editable shortcuts and a skip interval in Settings › Controls.
+- **Undo and redo** (⌘Z, ⇧⌘Z) for caption and position edits.
+- **User dictionaries**: spellings for names and brands the speech engine gets wrong, applied
+  per video, with a default in Settings › Dictionary.
+- **Settings › Folders**: the output folder (Same as Source or a custom folder) alongside the
+  watched folders.
+- **Fixes**: splitting a caption while its text box has focus; dragging a caption's start on
+  the timeline; a caption whose end you moved now leaves the screen at that end.
+
+Each of these is described with the rest of the features below.
+
+**Status.** Tested by hand on the Mac only (macOS 27, Xcode 27). The iPhone and iPad target
+builds and renders position sections and dictionary spellings, but the new features have no
+editing controls there and have not been tried on a device. There is no automated test suite.
+Treat it as work in progress.
+
+**Branches.** `dev` has everything and is the branch to build. `main` mirrors the original
+repository. Each change also has its own branch (`feature/…`, `fix/…`) cut from `main`, so any
+one of them can be reviewed or merged without the others.
+
+**Building.** Open `Captioner.xcodeproj` in Xcode 27 and choose your own team under Signing &
+Capabilities for the Captioner target; the project is set to the original author's team.
+
 - Drop one or more videos on the window or the Dock icon, or use File › Add Videos… (⌘O).
   Each video is transcribed as soon as it lands in the queue, one at a time.
 - **Styles**: fifteen presets in a gallery (All / Monoline / Multiline / Single Word, with
