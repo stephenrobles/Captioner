@@ -1,0 +1,132 @@
+import AppKit
+
+/// Routes key presses in the main window: with the cursor in a text box they type, otherwise
+/// they drive the player (Space, J, K, L and the rest of `PlaybackAction`). Also lets go of
+/// the cursor when the click lands outside a text box, so a click on the video or the timeline
+/// is enough to get the playback keys back.
+@MainActor
+final class KeyboardController {
+    static let shared = KeyboardController()
+
+    private var appState: AppState?
+    private var queue: CaptionQueue?
+    private var monitors: [Any] = []
+    private var settings: ControlSettings { ControlSettings.shared }
+
+    func install(appState: AppState, queue: CaptionQueue) {
+        self.appState = appState
+        self.queue = queue
+        guard monitors.isEmpty else { return }
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handleKey(event) ?? event }
+        }) { monitors.append(monitor) }
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handleMouseDown(event) }
+            return event
+        }) { monitors.append(monitor) }
+    }
+
+    /// The main window, when the key press is going to it and no sheet covers it. A key press
+    /// is delivered to the window that has the keyboard, so Settings, alerts and file panels,
+    /// which are windows of their own, never get playback keys.
+    private func mainWindow(for event: NSEvent) -> NSWindow? {
+        guard let window = event.window, window.attachedSheet == nil, Self.isMain(window) else { return nil }
+        return window
+    }
+
+    static func isMain(_ window: NSWindow) -> Bool {
+        window.identifier?.rawValue.hasPrefix("main") ?? false
+    }
+
+    /// The text being edited, if a text box has the cursor.
+    private func editedText(in window: NSWindow) -> NSText? {
+        window.firstResponder as? NSText
+    }
+
+    private func handleKey(_ event: NSEvent) -> NSEvent? {
+        guard let window = mainWindow(for: event) else { return event }
+        let combo = KeyCombo(keyCode: event.keyCode, modifiers: event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue,
+                             key: event.charactersIgnoringModifiers ?? "")
+        let text = editedText(in: window)
+        let decision = ShortcutRules.decision(combo: combo, isRepeat: event.isARepeat, isTyping: text != nil,
+                                              hasMarkedText: (text as? NSTextView)?.hasMarkedText() ?? false,
+                                              style: settings.style, shortcuts: settings.shortcuts)
+        switch decision {
+        case .pass:
+            return event
+        case .swallow:
+            return nil
+        case .perform(let action):
+            guard appState?.player.isLoaded ?? false else { return event }
+            perform(action)
+            return nil
+        case .releaseCursor:
+            window.makeFirstResponder(nil)
+            return nil
+        case .passThenReleaseCursor:
+            // The text box saves on Return; let go of it once it has.
+            DispatchQueue.main.async { [weak window] in
+                if let window, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+            }
+            return event
+        }
+    }
+
+    private func handleMouseDown(_ event: NSEvent) {
+        guard settings.style == .editor, let window = event.window, Self.isMain(window), window.attachedSheet == nil,
+              editedText(in: window) != nil else { return }
+        // A click in a text box, the one being edited or another, is a click to type there.
+        var view = window.contentView?.superview?.hitTest(event.locationInWindow) ?? window.contentView?.hitTest(event.locationInWindow)
+        while let current = view {
+            if current is NSText || current is NSTextField { return }
+            view = current.superview
+        }
+        window.makeFirstResponder(nil)
+    }
+
+    func perform(_ action: PlaybackAction) {
+        guard let player = appState?.player, player.isLoaded else { return }
+        switch action {
+        case .playPause: player.togglePlayback()
+        case .playForward: player.shuttle(forward: true)
+        case .playReverse: player.shuttle(forward: false)
+        case .stop: player.stop()
+        case .skipBack: player.skip(by: -settings.skipInterval)
+        case .skipForward: player.skip(by: settings.skipInterval)
+        case .previousFrame: player.stepFrame(by: -1)
+        case .nextFrame: player.stepFrame(by: 1)
+        case .previousCaption: moveCaption(by: -1)
+        case .nextCaption: moveCaption(by: 1)
+        }
+    }
+
+    /// Jumps to the caption before or after the one at the playhead and selects it.
+    private func moveCaption(by offset: Int) {
+        guard let appState, let captions = queue?.selected?.captions, !captions.isEmpty else { return }
+        let current = captions.index(at: appState.player.currentTime)
+        let target = (current ?? -1) + offset
+        guard captions.indices.contains(target) else { return }
+        appState.selectedCaptionID = captions[target].id
+        appState.player.seek(to: captions[target].start)
+    }
+
+    #if DEBUG
+    /// Development aid for CAPTIONER_DEBUG_KEYS: posts key presses to the main window as if typed.
+    func debugPress(_ list: String) async {
+        let codes: [String: UInt16] = ["space": 49, "left": 123, "right": 124, "down": 125, "up": 126, "esc": 53, "return": 36,
+                                       "j": 38, "k": 40, "l": 37]
+        NSApp.activate()
+        for name in list.split(separator: ",").map({ $0.lowercased() }) {
+            try? await Task.sleep(for: .seconds(1))
+            guard let window = NSApp.windows.first(where: Self.isMain), let code = codes[name] else { continue }
+            window.makeKey()
+            let characters = name.count == 1 ? name : name == "space" ? " " : ""
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: window.windowNumber, context: nil, characters: characters,
+                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+    #endif
+}

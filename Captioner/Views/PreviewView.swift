@@ -82,6 +82,14 @@ struct PreviewView: View {
 
     // MARK: - Transport
 
+    /// "2×" or "◀ 1×" while playing at anything but normal speed.
+    private var rateBadge: String? {
+        let rate = player.rate
+        guard player.isPlaying, rate != 0, rate != 1 else { return nil }
+        let speed = abs(rate) == abs(rate).rounded() ? String(Int(abs(rate))) : String(format: "%.1f", abs(rate))
+        return rate < 0 ? "◀ \(speed)×" : "\(speed)×"
+    }
+
     private var transport: some View {
         HStack(spacing: 12) {
             Button { player.togglePlayback() } label: {
@@ -95,6 +103,15 @@ struct PreviewView: View {
                 .monospacedDigit()
                 .font(.callout)
                 .frame(width: 48, alignment: .trailing)
+            if let badge = rateBadge {
+                Text(badge)
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .foregroundStyle(Color.accentColor)
+                    .help("Playback speed")
+            }
             ScrubberView(duration: player.duration, time: scrubbing ? scrubTime : player.currentTime) { time, ended in
                 scrubTime = time
                 if !ended {

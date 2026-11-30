@@ -8,6 +8,11 @@ struct AppCommands: Commands {
 
     private var selected: CaptionItem? { queue.selected }
     private var player: PlayerController { appState.player }
+    /// "5 Seconds", from the skip interval in Settings › Controls.
+    private var skipTitle: String {
+        let seconds = Int(ControlSettings.shared.skipInterval.rounded())
+        return seconds == 1 ? "1 Second" : "\(seconds) Seconds"
+    }
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -70,10 +75,10 @@ struct AppCommands: Commands {
             Button(player.isPlaying ? "Pause" : "Play") { player.togglePlayback() }
                 .keyboardShortcut(.space, modifiers: [.option])
                 .disabled(!player.isLoaded)
-            Button("Skip Back 5 Seconds") { player.skip(by: -5) }
+            Button("Skip Back \(skipTitle)") { player.skip(by: -ControlSettings.shared.skipInterval) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(!player.isLoaded)
-            Button("Skip Forward 5 Seconds") { player.skip(by: 5) }
+            Button("Skip Forward \(skipTitle)") { player.skip(by: ControlSettings.shared.skipInterval) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(!player.isLoaded)
             Button("Go to Start") { player.seek(to: 0) }
