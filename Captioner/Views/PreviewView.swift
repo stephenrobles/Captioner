@@ -8,6 +8,8 @@ struct PreviewView: View {
     @Bindable var item: CaptionItem
     @Environment(AppState.self) private var appState
     @State private var dragStart: CaptionPlacement?
+    /// The position section the drag began in, so it keeps moving that one.
+    @State private var dragSection = 0
     @State private var hovering = false
     @State private var scrubbing = false
     @State private var scrubTime: TimeInterval = 0
@@ -63,7 +65,10 @@ struct PreviewView: View {
         DragGesture(minimumDistance: 3)
             .onChanged { value in
                 let orientation = item.orientation
-                if dragStart == nil { dragStart = item.placement[orientation] }
+                if dragStart == nil {
+                    dragSection = item.sectionIndex(at: scrubbing ? scrubTime : player.currentTime)
+                    dragStart = item.placement(inSection: dragSection)[orientation]
+                }
                 guard let start = dragStart, fitted.height > 0 else { return }
                 var placement = start
                 placement.vertical = min(0.98, max(0.02, start.vertical + value.translation.height / fitted.height))
@@ -72,7 +77,9 @@ struct PreviewView: View {
                 if x < 0.3 { placement.alignment = .leading }
                 else if x > 0.7 { placement.alignment = .trailing }
                 else { placement.alignment = .center }
-                item.placement[orientation] = placement
+                var settings = item.placement(inSection: dragSection)
+                settings[orientation] = placement
+                item.setPlacement(settings, inSection: dragSection)
             }
             .onEnded { _ in
                 dragStart = nil

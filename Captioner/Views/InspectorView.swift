@@ -346,50 +346,7 @@ struct InspectorView: View {
     // MARK: - Position
 
     private var positionSection: some View {
-        Section {
-            let orientation = showPositionFor ?? item.orientation
-            Picker("Frame", selection: Binding(get: { orientation }, set: { showPositionFor = $0 })) {
-                ForEach(FrameOrientation.allCases, id: \.self) { o in
-                    Text(o == item.orientation ? "\(o.title) (this video)" : o.title).tag(o)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            let binding = Binding(get: { item.placement[orientation] }, set: { item.placement[orientation] = $0 })
-            LabeledContent("Vertical") {
-                HStack {
-                    Slider(value: binding.vertical, in: 0.05...0.97)
-                    Text("\(Int(binding.wrappedValue.vertical * 100))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
-                }
-            }
-            Picker("Alignment", selection: binding.alignment) {
-                ForEach(CaptionAlignment.allCases, id: \.self) { alignment in
-                    Image(systemName: alignment.symbolName).tag(alignment)
-                }
-            }
-            .pickerStyle(.segmented)
-            LabeledContent("Side margin") {
-                Slider(value: binding.horizontalInset, in: 0...0.2)
-            }
-            LabeledContent("Max width") {
-                Slider(value: binding.maxWidth, in: 0.4...1)
-            }
-            HStack {
-                Text("Drag the caption in the preview to move it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Reset") {
-                    item.placement[orientation] = orientation == .portrait ? .portraitDefault : .landscapeDefault
-                }
-                .controlSize(.small)
-            }
-        } header: {
-            Text("Position")
-        }
+        PositionControls(item: item, showPositionFor: $showPositionFor)
     }
 
     // MARK: - Transcription controls
@@ -423,5 +380,74 @@ enum NamePrompt {
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? defaultValue : name
+    }
+}
+
+/// The position controls for the section at the playhead. A view of its own so that only this
+/// part of the inspector follows the player's clock.
+private struct PositionControls: View {
+    @Bindable var item: CaptionItem
+    @Binding var showPositionFor: FrameOrientation?
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let section = item.sectionIndex(at: appState.player.currentTime)
+        Section {
+            let orientation = showPositionFor ?? item.orientation
+            Picker("Frame", selection: Binding(get: { orientation }, set: { showPositionFor = $0 })) {
+                ForEach(FrameOrientation.allCases, id: \.self) { o in
+                    Text(o == item.orientation ? "\(o.title) (this video)" : o.title).tag(o)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            let binding = Binding(get: { item.placement(inSection: section)[orientation] }, set: { newValue in
+                var placement = item.placement(inSection: section)
+                placement[orientation] = newValue
+                item.setPlacement(placement, inSection: section)
+            })
+            LabeledContent("Vertical") {
+                HStack {
+                    Slider(value: binding.vertical, in: 0.05...0.97)
+                    Text("\(Int(binding.wrappedValue.vertical * 100))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, alignment: .trailing)
+                }
+            }
+            Picker("Alignment", selection: binding.alignment) {
+                ForEach(CaptionAlignment.allCases, id: \.self) { alignment in
+                    Image(systemName: alignment.symbolName).tag(alignment)
+                }
+            }
+            .pickerStyle(.segmented)
+            LabeledContent("Side margin") {
+                Slider(value: binding.horizontalInset, in: 0...0.2)
+            }
+            LabeledContent("Max width") {
+                Slider(value: binding.maxWidth, in: 0.4...1)
+            }
+            HStack {
+                Text(item.positionBreaks.isEmpty ? "Drag the caption in the preview to move it." : "Changes apply to the position at the playhead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset") {
+                    binding.wrappedValue = orientation == .portrait ? .portraitDefault : .landscapeDefault
+                }
+                .controlSize(.small)
+            }
+        } header: {
+            if item.positionBreaks.isEmpty {
+                Text("Position")
+            } else {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(PositionSectionColor.color(forSection: section))
+                        .frame(width: 8, height: 8)
+                    Text("Position \(section + 1)")
+                }
+            }
+        }
     }
 }
