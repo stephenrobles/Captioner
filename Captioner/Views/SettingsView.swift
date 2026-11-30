@@ -79,6 +79,11 @@ struct SettingsView: View {
                                     Button("Choose…") { chooseFolder() }
                                 }
                             }
+                            if settings.exportFolderPath == nil {
+                                Text("Until you choose a folder, exports are saved in the same folder as the source.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     } header: {
                         Text("Output Folder")
