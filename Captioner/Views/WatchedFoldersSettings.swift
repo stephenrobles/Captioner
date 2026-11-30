@@ -70,7 +70,7 @@ struct WatchedFoldersSettings: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("Each video gets the default caption style, the default position and transcription controls, and is exported with the settings in the Export tab (\(settings.exportLocation == .nextToOriginal ? "next to the original" : "to your export folder"), \(settings.exportCodec == .hevc ? "HEVC" : "H.264")). The video stays in the queue, so you can fix the text and export again. Pick a different default by choosing a style in the inspector and using “Use as Default for New Videos”.")
+            Text("Each video gets the default caption style, the default position and transcription controls, and is exported to the output folder above (\(settings.exportLocation == .nextToOriginal ? "same as source" : "your custom folder")) with the codec in the Export tab (\(settings.exportCodec == .hevc ? "HEVC" : "H.264")). The video stays in the queue, so you can fix the text and export again. Pick a different default by choosing a style in the inspector and using “Use as Default for New Videos”.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Open Captioner at login", isOn: Binding(get: { loginEnabled }, set: { setLogin($0) }))

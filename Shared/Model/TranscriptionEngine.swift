@@ -19,11 +19,13 @@ nonisolated enum TranscriptionEvent: Sendable {
 /// Runs Apple's on-device SpeechAnalyzer over a media file and streams the results.
 nonisolated enum TranscriptionEngine {
     /// - Parameter maskProfanity: asks the engine for its etiquette replacements ("f***") instead of the words themselves.
-    static func transcribe(url: URL, locale: Locale, maskProfanity: Bool) -> AsyncThrowingStream<TranscriptionEvent, Error> {
+    /// - Parameter vocabulary: spellings to expect. Only the dictation model acts on them; `SpeechTranscriber`
+    ///   accepts the hint and transcribes the same either way (macOS 27.2), so callers still correct the words afterwards.
+    static func transcribe(url: URL, locale: Locale, maskProfanity: Bool, vocabulary: [String] = []) -> AsyncThrowingStream<TranscriptionEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task.detached(priority: .userInitiated) {
                 do {
-                    try await run(url: url, locale: locale, maskProfanity: maskProfanity) { continuation.yield($0) }
+                    try await run(url: url, locale: locale, maskProfanity: maskProfanity, vocabulary: vocabulary) { continuation.yield($0) }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -43,7 +45,8 @@ nonisolated enum TranscriptionEngine {
         return await DictationTranscriber.supportedLocale(equivalentTo: locale)
     }
 
-    private static func run(url: URL, locale: Locale, maskProfanity: Bool, emit: @escaping @Sendable (TranscriptionEvent) -> Void) async throws {
+    private static func run(url: URL, locale: Locale, maskProfanity: Bool, vocabulary: [String],
+                            emit: @escaping @Sendable (TranscriptionEvent) -> Void) async throws {
         emit(.status("Reading media…"))
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
@@ -57,6 +60,12 @@ nonisolated enum TranscriptionEngine {
 
         emit(.status("Preparing…"))
         let analyzer = SpeechAnalyzer(modules: [transcriber.module])
+        if !vocabulary.isEmpty {
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = vocabulary
+            // A hint the engine will not take is no reason to fail the transcription.
+            try? await analyzer.setContext(context)
+        }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber.module]) else {
             throw TranscriptionError.noAudioFormat
         }

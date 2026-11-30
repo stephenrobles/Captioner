@@ -40,6 +40,20 @@ video file with the captions burned in.
   captions it came from in proportion to their text, so timing and pauses follow the original
   speech. Chinese, Japanese and Thai are split into words with `NLTokenizer`. The original words
   are kept; choosing "Original" restores them, and generating again clears the translation.
+- **Dictionaries** (Settings › Dictionary, Mac): lists of words the engine gets wrong, each with
+  the spelling to write and the forms it is heard as ("Siobhan" when it hears "Shavon" or "shiv
+  on"). Apple's speech engine does not act on vocabulary hints, so the dictionary is applied
+  to the recognized words: whole words only, ignoring capitals, surrounding punctuation and where
+  the spaces fall ("shiv on" also fixes "Shivon"), longest phrase first; a phrase heard as two words becomes one that spans both, and a
+  possessive ending carries over. One dictionary is the default for new videos and each video
+  can pick another, or none, in the inspector; changing it applies at once, without generating
+  again. Right-click a caption and choose Add to Dictionary to add a word from it; near-misses
+  elsewhere in the video are offered, never applied unasked. A video whose captions were edited
+  by hand takes a dictionary change only when it is asked for on that video (Add to Dictionary,
+  or the inspector's picker), because there the words are replaced in place; a translation is
+  left alone. A caption holding a
+  dictionary word carries a small book mark in the list; click it to see the word and what the
+  engine had heard. Title case leaves a word with capitals of its own ("iPhone") as it is.
 - **Generate from**: the video's audio (default) or an SRT / WebVTT file. Subtitle cues are
   split into words timed by length and regrouped to the style.
 - **Speakers**: with Speakers on (detect automatically, or 2, 3 or 4 voices), Captioner listens
@@ -58,6 +72,11 @@ video file with the captions burned in.
   with the next caption, insert a blank line, edit the timing, or delete. A caption with no text
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
   when the blank starts. "Rebuild from Transcript" regroups from the original words.
+- **Undo**: ⌘Z and ⇧⌘Z take back and redo caption edits (text, split, merge, blank line,
+  timing, speaker, delete, rebuild) and position changes (a new, moved or removed break, and
+  moving the captions; one drag is one step). While the cursor is in a caption ⌘Z undoes typing
+  as in any text box. The history is forgotten when the captions are generated, imported,
+  translated or regrouped again.
 - The preview plays the video through the same compositor the export uses, so what you see is
   what you get.
 - **Keyboard playback**: whenever no text box has the cursor, Space plays and pauses, L plays
@@ -69,7 +88,7 @@ video file with the captions burned in.
   warns when a key is taken by a menu command or a macOS shortcut), sets the skip interval, and
   has a Classic style with only the menu shortcuts. Reverse runs at a few frames per second on
   long-GOP video: the player has to decode back from the previous keyframe.
-- **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder
+- **Watched folders** (Settings › Folders): every video that arrives in a watched folder
   is added to the queue, captioned with the default style, position and controls, and exported
   with the Export settings, then announced with a notification. Files already in the folder when
   it is added are ignored; a new file is picked up once its size has stopped changing. Captioner's
@@ -78,9 +97,9 @@ video file with the captions burned in.
   as SubRip (.srt), WebVTT (.vtt) or plain text (.txt), with the transcription controls applied and
   blank lines left out (they become paragraph breaks in the text). `SubtitleWriter` is the shared
   writer; the Android app produces the same files.
-- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` next to the original
-  or into a folder chosen in Settings, at the source resolution and frame rate with the audio
-  passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
+- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` to the output
+  folder set in Settings › Folders, Same as Source (the default) or a custom folder, at the
+  source resolution and frame rate with the audio passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
 - Everything runs locally. The first use of a language downloads Apple's speech model for it.
 
 ## iPhone and iPad

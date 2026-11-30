@@ -6,6 +6,9 @@ struct CaptionListView: View {
     @Environment(AppState.self) private var appState
     @State private var followPlayback = true
     @State private var timingCaption: Caption?
+    #if os(macOS)
+    @State private var dictionaryRequest: DictionaryRequest?
+    #endif
 
     private var player: PlayerController { appState.player }
 
@@ -54,6 +57,8 @@ struct CaptionListView: View {
                     Text(item.isTranscribing ? "Captions appear here as the speech is recognized." : "Captions are generated from the video's audio, or import a subtitle file in the inspector.")
                 }
             } else {
+                // Looked up once for the whole list: the rows redraw with the player's clock.
+                let spellings = item.dictionarySpellings
                 ScrollViewReader { proxy in
                     List {
                         ForEach(entries) { entry in
@@ -63,7 +68,9 @@ struct CaptionListView: View {
                                 CaptionRow(caption: caption, isCurrent: index == currentIndex, isSelected: appState.selectedCaptionID == caption.id, item: item,
                                            sectionColor: item.positionBreaks.isEmpty ? nil : PositionSectionColor.color(forSection: section),
                                            onSeek: { appState.selectedCaptionID = caption.id; player.seek(to: caption.start) },
-                                           onEditTiming: { timingCaption = caption })
+                                           onEditTiming: { timingCaption = caption },
+                                           onAddToDictionary: addToDictionary,
+                                           markedWords: caption.words.filter { UserDictionary.isSpelling($0.text, in: spellings) })
                                     #if os(macOS)
                                     .modifier(PositionBreakDropTarget(item: item, caption: caption))
                                     #endif
@@ -136,6 +143,17 @@ struct CaptionListView: View {
                 item.retime(caption.id, start: start, end: end)
             }
         }
+        #if os(macOS)
+        .sheet(item: $dictionaryRequest) { request in
+            AddToDictionarySheet(item: item, heard: request.heard)
+        }
+        #endif
+    }
+
+    private func addToDictionary(_ heard: String) {
+        #if os(macOS)
+        dictionaryRequest = DictionaryRequest(heard: heard)
+        #endif
     }
 }
 
@@ -217,9 +235,13 @@ struct CaptionRow: View {
     var sectionColor: Color? = nil
     let onSeek: () -> Void
     let onEditTiming: () -> Void
+    var onAddToDictionary: (String) -> Void = { _ in }
+    /// The words of this caption that are written the dictionary's way.
+    var markedWords: [TranscriptWord] = []
 
     @State private var text: String = ""
     @FocusState private var focused: Bool
+    @State private var showDictionaryWords = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -240,7 +262,9 @@ struct CaptionRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
-                .onChange(of: caption.text) { _, new in if !focused { text = new } }
+                // The caption changed underneath the field (split, merge, translation): show the new
+                // text even while it has focus, or the old text would be saved back when focus leaves.
+                .onChange(of: caption.text) { _, new in text = new }
                 #if os(iOS)
                 // Captions are single lines: Return commits and puts the keyboard away instead of adding a line.
                 .submitLabel(.done)
@@ -252,6 +276,9 @@ struct CaptionRow: View {
                 }
                 #endif
                 .font(.body)
+            if !markedWords.isEmpty {
+                dictionaryMark
+            }
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 8)
@@ -287,6 +314,18 @@ struct CaptionRow: View {
                 .disabled(!item.canStartPosition(at: caption.id))
             #endif
             Button("Edit Timing…") { onEditTiming() }
+            #if os(macOS)
+            if !caption.isBlank {
+                Menu("Add to Dictionary") {
+                    ForEach(dictionaryWords, id: \.self) { word in
+                        Button(word) { onAddToDictionary(word) }
+                    }
+                    Divider()
+                    // The selection is read when the item is chosen: the menu is built before it exists.
+                    Button("Selected Text or Whole Caption…") { onAddToDictionary(AddToDictionarySheet.selectedText() ?? caption.text) }
+                }
+            }
+            #endif
             if item.speakerMode.isOn {
                 Menu("Speaker") {
                     Button("No speaker") { item.setSpeaker(nil, of: caption.id) }
@@ -302,6 +341,53 @@ struct CaptionRow: View {
 
     private func commit() {
         item.updateText(of: caption.id, to: text)
+    }
+
+    /// A mark on a caption that holds a word from the dictionary, so a replacement made by
+    /// mistake is easy to spot. Clicking it shows the word and what the engine had heard.
+    private var dictionaryMark: some View {
+        Button {
+            showDictionaryWords = true
+        } label: {
+            Image(systemName: "character.book.closed.fill")
+                .font(.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.purple)
+        .padding(.top, 4)
+        .help("From your dictionary: \(markedWords.map(\.text).joined(separator: ", ")). Click to see what was heard.")
+        .popover(isPresented: $showDictionaryWords, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("From your dictionary")
+                    .font(.headline)
+                ForEach(Array(markedWords.enumerated()), id: \.offset) { _, word in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(word.text)
+                            .fontWeight(.semibold)
+                        if let heard = item.heard(for: word) {
+                            Text("heard “\(heard)”")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("as heard")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Not what was said? Type over it in the caption, or take it out of the dictionary.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(width: 280, alignment: .leading)
+        }
+    }
+
+    /// The caption's words without the punctuation around them, each once.
+    private var dictionaryWords: [String] {
+        var seen: Set<String> = []
+        return caption.words.map { $0.text.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 }
 
