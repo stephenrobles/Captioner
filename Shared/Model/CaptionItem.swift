@@ -631,7 +631,10 @@ final class CaptionItem: Identifiable {
         undoable("Change Timing") {
             guard let index = captions.firstIndex(where: { $0.id == captionID }) else { return }
             let oldStart = captions[index].start
+            // An end that was moved is an end that was chosen: the caption stops holding past it.
+            let endMoved = abs(end - captions[index].end) > 0.001
             captions[index] = captions[index].retimed(start: start, end: end)
+            if endMoved { captions[index].endsOnTime = true }
             captions = CaptionBuilder.normalized(captions)
             // A position that begins at this caption moves with it.
             if !positionBreaks.isEmpty, let moved = captions.first(where: { $0.id == captionID }) {

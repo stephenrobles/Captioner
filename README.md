@@ -71,7 +71,10 @@ video file with the captions burned in.
   place (word timings are shared out again by length), right-click to split before a word, merge
   with the next caption, insert a blank line, edit the timing, or delete. A caption with no text
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
-  when the blank starts. "Rebuild from Transcript" regroups from the original words.
+  when the blank starts. A caption stays up until the next one begins (or for the hold time
+  when nothing follows), so recognized speech does not flicker between phrases; once its end has
+  been moved, on the timeline or in Edit Timing, it leaves at that end instead. "Rebuild from
+  Transcript" regroups from the original words.
 - **Undo**: ⌘Z and ⇧⌘Z take back and redo caption edits (text, split, merge, blank line,
   timing, speaker, delete, rebuild) and position changes (a new, moved or removed break, and
   moving the captions; one drag is one step). While the cursor is in a caption ⌘Z undoes typing
