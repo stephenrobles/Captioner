@@ -446,6 +446,13 @@ private struct CaptionBlock: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(.white, lineWidth: 2)
             }
+        }
+        .padding(.horizontal, 1)
+        .frame(width: width, height: 30)
+        // The times ride above the block as an overlay. Inside the stack, a label wider than a
+        // short block stretched the stack, and the block was drawn as wide as its label: the
+        // bar then showed neither where the caption started nor where it would end.
+        .overlay(alignment: .topLeading) {
             if isDragging {
                 Text("\(TimeFormat.cue(start)) – \(TimeFormat.cue(end))")
                     .font(.caption2.monospacedDigit())
@@ -454,11 +461,10 @@ private struct CaptionBlock: View {
                     .background(.black.opacity(0.75), in: Capsule())
                     .foregroundStyle(.white)
                     .fixedSize()
-                    .offset(y: -28)
+                    .offset(y: -22)
+                    .allowsHitTesting(false)
             }
         }
-        .padding(.horizontal, 1)
-        .frame(width: width, height: 30)
         #if os(macOS)
         .onContinuousHover { phase in
             guard !cursorLocked else { return }
