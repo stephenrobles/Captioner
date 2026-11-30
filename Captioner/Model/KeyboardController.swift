@@ -43,6 +43,16 @@ final class KeyboardController {
         window.firstResponder as? NSText
     }
 
+    /// What else might want the key: the queue list with a video selected moves through it
+    /// with the arrows, and a control reached with the keyboard keeps its own keys.
+    private func focus(in window: NSWindow) -> KeyFocus {
+        switch window.firstResponder {
+        case let table as NSTableView: table.selectedRow >= 0 ? .list : .none
+        case is NSControl: .control
+        default: .none
+        }
+    }
+
     private func handleKey(_ event: NSEvent) -> NSEvent? {
         guard let window = mainWindow(for: event) else { return event }
         let combo = KeyCombo(keyCode: event.keyCode, modifiers: event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue,
@@ -50,7 +60,7 @@ final class KeyboardController {
         let text = editedText(in: window)
         let decision = ShortcutRules.decision(combo: combo, isRepeat: event.isARepeat, isTyping: text != nil,
                                               hasMarkedText: (text as? NSTextView)?.hasMarkedText() ?? false,
-                                              style: settings.style, shortcuts: settings.shortcuts)
+                                              style: settings.style, shortcuts: settings.shortcuts, focus: focus(in: window))
         switch decision {
         case .pass:
             return event
@@ -74,11 +84,12 @@ final class KeyboardController {
 
     private func handleMouseDown(_ event: NSEvent) {
         guard settings.style == .editor, let window = event.window, Self.isMain(window), window.attachedSheet == nil,
-              editedText(in: window) != nil else { return }
-        // A click in a text box, the one being edited or another, is a click to type there.
+              window.firstResponder !== window else { return }
+        // A click in a text box, a list or a control is a click to use it; anywhere else, the
+        // video or the timeline say, hands the keys back to the player.
         var view = window.contentView?.superview?.hitTest(event.locationInWindow) ?? window.contentView?.hitTest(event.locationInWindow)
         while let current = view {
-            if current is NSText || current is NSTextField { return }
+            if current is NSText || current is NSControl || current is NSTableView { return }
             view = current.superview
         }
         window.makeFirstResponder(nil)
@@ -102,10 +113,8 @@ final class KeyboardController {
 
     /// Jumps to the caption before or after the one at the playhead and selects it.
     private func moveCaption(by offset: Int) {
-        guard let appState, let captions = queue?.selected?.captions, !captions.isEmpty else { return }
-        let current = captions.index(at: appState.player.currentTime)
-        let target = (current ?? -1) + offset
-        guard captions.indices.contains(target) else { return }
+        guard let appState, let captions = queue?.selected?.captions,
+              let target = ShortcutRules.captionTarget(starts: captions.map(\.start), time: appState.player.currentTime, offset: offset) else { return }
         appState.selectedCaptionID = captions[target].id
         appState.player.seek(to: captions[target].start)
     }

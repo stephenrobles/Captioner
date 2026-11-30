@@ -44,7 +44,7 @@ final class PlayerController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.currentTime = time.seconds
-                // Playing backwards runs into the start; the player would sit there "playing".
+                // Playing backwards runs into the start: make sure it stops there.
                 if Self.shouldStopReverse(rate: self.player.rate, time: time.seconds) { self.player.pause() }
             }
         }
@@ -117,7 +117,7 @@ final class PlayerController {
     }
 
     func shuttle(forward: Bool) {
-        play(rate: Self.shuttleRate(from: isPlaying ? rate : 0, forward: forward))
+        play(rate: Self.shuttleRate(from: player.rate, forward: forward))
     }
 
     /// Pauses; the next play starts at normal speed again.

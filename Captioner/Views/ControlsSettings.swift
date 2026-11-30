@@ -9,6 +9,8 @@ struct ControlsSettings: View {
     @State private var recording: PlaybackAction?
     @State private var notice: Notice?
     @State private var monitor: Any?
+    /// The Settings window while a key is being recorded; a key for any other window is not ours.
+    @State private var recordingWindow: NSWindow?
 
     /// What came of the last key recorded for an action: refused, or waiting for a decision.
     private struct Notice: Equatable {
@@ -35,7 +37,7 @@ struct ControlsSettings: View {
             } header: {
                 Text("Shortcuts")
             } footer: {
-                Text("Click a shortcut and press the new key; Esc cancels and Delete removes it. A shortcut with ⌘, ⌥ or ⌃ also works while you are typing. Captioner checks its own menus and the macOS keyboard shortcuts; it cannot see shortcuts that other apps register.")
+                Text("Click a shortcut and press the new key; Esc cancels and Delete removes it. A shortcut with ⌘, ⌥ or ⌃ also works while you are typing. Captioner warns when a key is already used by one of its menus or looks like a macOS keyboard shortcut, and lets you keep it; it cannot see shortcuts that other apps register.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -65,6 +67,9 @@ struct ControlsSettings: View {
         .formStyle(.grouped)
         .onChange(of: settings.style) { _, _ in stopRecording(); notice = nil }
         .onDisappear { stopRecording() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if recording != nil, (note.object as? NSWindow) === recordingWindow { stopRecording() }
+        }
     }
 
     // MARK: - Rows
@@ -106,33 +111,40 @@ struct ControlsSettings: View {
         }
     }
 
-    @ViewBuilder
+    /// A warning under the row, never a refusal: the key is kept if the user says so.
     private func noticeView(_ notice: Notice) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Label(message(for: notice), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Cancel") { self.notice = nil }
+                .controlSize(.small)
+            Button(acceptTitle(for: notice)) {
+                if case .action(let other) = notice.conflict { settings.shortcuts[other] = nil }
+                settings.shortcuts[notice.action] = notice.combo
+                self.notice = nil
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func message(for notice: Notice) -> String {
+        let key = notice.combo.display
         switch notice.conflict {
         case .menu(let title):
-            Label("\(notice.combo.display) is already used by the menu command “\(title)”. Pick another key.", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
+            return "\(key) is also the menu shortcut for “\(title)”. Used here, it does \(notice.action.title) instead while a video is open."
         case .system:
-            Label("\(notice.combo.display) is used by a macOS keyboard shortcut (System Settings › Keyboard › Keyboard Shortcuts). Pick another key, or turn that shortcut off there.", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.red)
+            return "\(key) looks like a macOS keyboard shortcut (System Settings › Keyboard › Keyboard Shortcuts). If macOS acts on it first, it will not reach Captioner."
         case .action(let other):
-            HStack {
-                Label("\(notice.combo.display) is already used by \(other.title).", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                Spacer()
-                Button("Cancel") { self.notice = nil }
-                    .controlSize(.small)
-                Button("Replace") {
-                    settings.shortcuts[other] = nil
-                    settings.shortcuts[notice.action] = notice.combo
-                    self.notice = nil
-                }
-                .controlSize(.small)
-            }
+            return "\(key) is already used by \(other.title), which will be left without a key."
         }
+    }
+
+    private func acceptTitle(for notice: Notice) -> String {
+        if case .action = notice.conflict { return "Replace" }
+        return "Use Anyway"
     }
 
     // MARK: - Recording
@@ -141,9 +153,16 @@ struct ControlsSettings: View {
         stopRecording()
         notice = nil
         recording = action
+        recordingWindow = NSApp.keyWindow
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            MainActor.assumeIsolated { record(event) }
-            return nil
+            MainActor.assumeIsolated {
+                guard event.window === recordingWindow else {
+                    stopRecording()
+                    return event
+                }
+                record(event)
+                return nil
+            }
         }
     }
 
@@ -151,6 +170,7 @@ struct ControlsSettings: View {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recording = nil
+        recordingWindow = nil
     }
 
     private func record(_ event: NSEvent) {
@@ -180,12 +200,9 @@ enum TakenShortcuts {
         func walk(_ menu: NSMenu) {
             for item in menu.items {
                 if let submenu = item.submenu { walk(submenu) }
-                let key = item.keyEquivalent
-                guard !key.isEmpty, !item.isSeparatorItem else { continue }
-                var modifiers = item.keyEquivalentModifierMask.rawValue & KeyCombo.allModifiers
-                // An uppercase key equivalent means Shift, even when the mask does not say so.
-                if key != key.lowercased() { modifiers |= KeyCombo.shift }
-                found.append(MenuShortcut(title: item.title, key: key.lowercased(), modifiers: modifiers))
+                guard !item.isSeparatorItem, let shortcut = ShortcutRules.menuShortcut(title: item.title, keyEquivalent: item.keyEquivalent,
+                                                                                       mask: item.keyEquivalentModifierMask.rawValue) else { continue }
+                found.append(shortcut)
             }
         }
         if let main = NSApp.mainMenu { walk(main) }
@@ -197,15 +214,10 @@ enum TakenShortcuts {
         var unmanaged: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&unmanaged) == noErr, let entries = unmanaged?.takeRetainedValue() as? [[String: Any]] else { return [] }
         return entries.compactMap { entry in
-            guard entry[kHISymbolicHotKeyEnabled as String] as? Bool == true,
-                  let code = entry[kHISymbolicHotKeyCode as String] as? Int,
+            guard let code = entry[kHISymbolicHotKeyCode as String] as? Int,
                   let carbon = entry[kHISymbolicHotKeyModifiers as String] as? Int else { return nil }
-            var modifiers: UInt = 0
-            if carbon & cmdKey != 0 { modifiers |= KeyCombo.command }
-            if carbon & shiftKey != 0 { modifiers |= KeyCombo.shift }
-            if carbon & optionKey != 0 { modifiers |= KeyCombo.option }
-            if carbon & controlKey != 0 { modifiers |= KeyCombo.control }
-            return KeyCombo(keyCode: UInt16(truncatingIfNeeded: code), modifiers: modifiers)
+            return ShortcutRules.systemCombo(keyCode: code, carbonModifiers: carbon,
+                                             enabled: entry[kHISymbolicHotKeyEnabled as String] as? Bool ?? false)
         }
     }
 }

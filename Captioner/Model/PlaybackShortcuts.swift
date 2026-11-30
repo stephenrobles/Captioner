@@ -92,6 +92,8 @@ nonisolated struct KeyCombo: Codable, Hashable, Sendable {
 
     static let escapeKeyCode: UInt16 = 53
     static let returnKeyCode: UInt16 = 36
+    static let enterKeyCode: UInt16 = 76
+    static let arrowKeyCodes: Set<UInt16> = [123, 124, 125, 126]
     static let deleteKeyCode: UInt16 = 51
 
     init(keyCode: UInt16, modifiers: UInt, key: String = "") {
@@ -228,12 +230,23 @@ nonisolated enum KeyDecision: Equatable, Sendable {
     case passThenReleaseCursor
 }
 
+/// What has the keyboard in the main window when it is not a text box.
+nonisolated enum KeyFocus: Sendable {
+    /// Nothing that wants keys: the window itself.
+    case none
+    /// A list with a selection, like the queue: the arrows move through it.
+    case list
+    /// A slider, pop-up or button reached with the keyboard: it keeps its keys.
+    case control
+}
+
 nonisolated enum ShortcutRules {
     /// What stands in the way of giving `combo` to `action`: a menu command first, then a
     /// macOS shortcut, then another playback action.
     static func conflict(for combo: KeyCombo, assigningTo action: PlaybackAction, in shortcuts: PlaybackShortcuts,
                          menu: [MenuShortcut], system: [KeyCombo]) -> ShortcutConflict? {
-        if !combo.key.isEmpty, let item = menu.first(where: { $0.key == combo.key && $0.modifiers & KeyCombo.allModifiers == combo.modifiers }) {
+        let key = normalized(combo.key)
+        if !key.isEmpty, let item = menu.first(where: { normalized($0.key) == key && $0.modifiers & KeyCombo.allModifiers == combo.modifiers }) {
             return .menu(item.title)
         }
         if system.contains(combo) { return .system }
@@ -241,20 +254,73 @@ nonisolated enum ShortcutRules {
         return nil
     }
 
+    /// Menus spell Delete as backspace; the keyboard reports it as delete.
+    private static func normalized(_ key: String) -> String {
+        key == "\u{7F}" ? "\u{8}" : key
+    }
+
+    /// Keys that carry the fn flag by themselves: arrows, function keys, Home, End, Page Up,
+    /// Page Down and forward delete. On any other key fn means the Globe key was held.
+    private static let functionKeys: Set<Int> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
+    private static let navigationKeys: Set<Int> = [123, 124, 125, 126, 115, 119, 116, 121, 117]
+
+    /// A menu item's key equivalent as a shortcut, or nil when it has none or needs the Globe
+    /// key, which the playback keys never use.
+    static func menuShortcut(title: String, keyEquivalent: String, mask: UInt) -> MenuShortcut? {
+        guard let scalar = keyEquivalent.unicodeScalars.first else { return nil }
+        let isFunctionKey = (0xF700...0xF8FF).contains(scalar.value)
+        if mask & 0x800000 != 0, !isFunctionKey { return nil }
+        var modifiers = mask & KeyCombo.allModifiers
+        // An uppercase key equivalent means Shift, even when the mask does not say so.
+        if keyEquivalent != keyEquivalent.lowercased() { modifiers |= KeyCombo.shift }
+        return MenuShortcut(title: title, key: keyEquivalent.lowercased(), modifiers: modifiers)
+    }
+
+    /// One entry of the macOS shortcut list as a combo, or nil when it cannot get in the way:
+    /// it is switched off, it needs the Globe key, or it is a bare key that is not a function
+    /// key. The list carries entries for the plain arrow keys, which every app receives as usual.
+    static func systemCombo(keyCode: Int, carbonModifiers: Int, enabled: Bool) -> KeyCombo? {
+        guard enabled, keyCode >= 0, keyCode < Int(UInt16.max) else { return nil }
+        if carbonModifiers & 0x20000 != 0, !functionKeys.contains(keyCode), !navigationKeys.contains(keyCode) { return nil }
+        var modifiers: UInt = 0
+        if carbonModifiers & 256 != 0 { modifiers |= KeyCombo.command }
+        if carbonModifiers & 512 != 0 { modifiers |= KeyCombo.shift }
+        if carbonModifiers & 2048 != 0 { modifiers |= KeyCombo.option }
+        if carbonModifiers & 4096 != 0 { modifiers |= KeyCombo.control }
+        let combo = KeyCombo(keyCode: UInt16(keyCode), modifiers: modifiers)
+        guard combo.worksWhileTyping || functionKeys.contains(keyCode) else { return nil }
+        return combo
+    }
+
     /// The one rule: with the cursor in a text box keys type, otherwise they drive playback.
+    /// When something else has the keyboard, a list keeps the arrows and a control keeps
+    /// every plain key.
     static func decision(combo: KeyCombo, isRepeat: Bool, isTyping: Bool, hasMarkedText: Bool, style: ControlStyle,
-                         shortcuts: PlaybackShortcuts) -> KeyDecision {
+                         shortcuts: PlaybackShortcuts, focus: KeyFocus = .none) -> KeyDecision {
         guard style == .editor else { return .pass }
         let action = shortcuts.action(for: combo)
         if isTyping {
             // An input method is composing: every key belongs to it.
             if hasMarkedText { return .pass }
             if combo.modifiers == 0, combo.keyCode == KeyCombo.escapeKeyCode { return .releaseCursor }
-            if combo.modifiers == 0, combo.keyCode == KeyCombo.returnKeyCode { return .passThenReleaseCursor }
+            if combo.modifiers == 0, combo.keyCode == KeyCombo.returnKeyCode || combo.keyCode == KeyCombo.enterKeyCode { return .passThenReleaseCursor }
             guard let action, combo.worksWhileTyping else { return .pass }
             return isRepeat && !action.repeats ? .swallow : .perform(action)
         }
         guard let action else { return .pass }
+        if !combo.worksWhileTyping {
+            if focus == .control { return .pass }
+            if focus == .list, KeyCombo.arrowKeyCodes.contains(combo.keyCode) { return .pass }
+        }
         return isRepeat && !action.repeats ? .swallow : .perform(action)
+    }
+
+    /// The caption to jump to from `time`: the one before or after the caption at the
+    /// playhead. The player reports a time a hair before the one it was sent to, so a caption
+    /// that starts within a tick after `time` counts as the current one.
+    static func captionTarget(starts: [TimeInterval], time: TimeInterval, offset: Int) -> Int? {
+        let current = starts.lastIndex { $0 <= time + 1.0 / 300 }
+        let target = (current ?? -1) + offset
+        return starts.indices.contains(target) ? target : nil
     }
 }
