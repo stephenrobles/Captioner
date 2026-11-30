@@ -52,7 +52,7 @@ video file with the captions burned in.
   when the blank starts. "Rebuild from Transcript" regroups from the original words.
 - The preview plays the video through the same compositor the export uses, so what you see is
   what you get. ⌥Space plays and pauses, ⌥⌘← / ⌥⌘→ skip 5 s.
-- **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder
+- **Watched folders** (Settings › Folders): every video that arrives in a watched folder
   is added to the queue, captioned with the default style, position and controls, and exported
   with the Export settings, then announced with a notification. Files already in the folder when
   it is added are ignored; a new file is picked up once its size has stopped changing. Captioner's
@@ -62,7 +62,7 @@ video file with the captions burned in.
   blank lines left out (they become paragraph breaks in the text). `SubtitleWriter` is the shared
   writer; the Android app produces the same files.
 - **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` next to the original
-  or into a folder chosen in Settings, at the source resolution and frame rate with the audio
+  or into the output folder chosen in Settings › Folders, at the source resolution and frame rate with the audio
   passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
 - Everything runs locally. The first use of a language downloads Apple's speech model for it.
 

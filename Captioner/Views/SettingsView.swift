@@ -44,20 +44,6 @@ struct SettingsView: View {
             Tab("Export", systemImage: "square.and.arrow.up") {
                 Form {
                     Section("Export") {
-                        Picker("Save exports", selection: $settings.exportLocation) {
-                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        if settings.exportLocation == .folder {
-                            LabeledContent("Folder") {
-                                HStack {
-                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not chosen")
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Button("Choose…") { chooseFolder() }
-                                }
-                            }
-                        }
                         Picker("Video codec", selection: $settings.exportCodec) {
                             ForEach(ExportCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
@@ -77,8 +63,30 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
             }
-            Tab("Watched Folders", systemImage: "folder.badge.gearshape") {
+            Tab("Folders", systemImage: "folder") {
                 Form {
+                    Section {
+                        Picker("Save exports", selection: $settings.exportLocation) {
+                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        if settings.exportLocation == .folder {
+                            LabeledContent("Folder") {
+                                HStack {
+                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not chosen")
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button("Choose…") { chooseFolder() }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Output Folder")
+                    } footer: {
+                        Text("Where exported videos go: beside each original, or all in one folder. Videos from watched folders are saved the same way.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     WatchedFoldersSettings()
                 }
                 .formStyle(.grouped)
