@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The colour that marks a position section in the caption list and on the timeline.
+/// The color that marks a position section in the caption list and on the timeline.
 enum PositionSectionColor {
     private static let palette: [Color] = [.orange, .indigo, .teal, .pink, .brown, .mint]
 
