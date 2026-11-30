@@ -11,6 +11,24 @@ nonisolated struct RenderSnapshot: Hashable, Sendable {
     /// How long a caption stays after its last word when nothing follows it.
     var hold: TimeInterval = 1.0
     var watermark: WatermarkSettings = .default
+    /// Where the position changes, in time order; empty when the video has one position.
+    var positionBreaks: [PositionBreak] = []
+
+    /// The time that decides the position at `time`: the start of the caption on screen, so a
+    /// caption that runs across a break stays where it began. With nothing showing, `time` itself.
+    func positionTime(at time: TimeInterval) -> TimeInterval {
+        guard !positionBreaks.isEmpty, let index = captions.visibleIndex(at: time, hold: hold) else { return time }
+        return captions[index].start
+    }
+
+    func placementSettings(at time: TimeInterval) -> PlacementSettings {
+        let section = positionBreaks.sectionIndex(at: positionTime(at: time))
+        return section == 0 ? placement : positionBreaks[section - 1].placement
+    }
+
+    func placement(at time: TimeInterval, size: CGSize) -> CaptionPlacement {
+        placementSettings(at: time).placement(for: size)
+    }
 }
 
 /// One laid-out word: where it sits and what it says after the text options are applied.
@@ -60,7 +78,7 @@ nonisolated enum CaptionRenderer {
     static func draw(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize, in context: CGContext) {
         guard let index = snapshot.captions.visibleIndex(at: time, hold: snapshot.hold) else { return }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
         draw(layout, style: snapshot.style, activeIndex: shown.activeIndex, time: time, in: context)
     }
@@ -70,7 +88,7 @@ nonisolated enum CaptionRenderer {
     static func region(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize) -> CGRect? {
         guard let index = snapshot.captions.visibleIndex(at: time, hold: snapshot.hold), !snapshot.captions[index].isBlank else { return nil }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
         return decoratedBounds(of: layout, style: snapshot.style).intersection(CGRect(origin: .zero, size: size))
     }
@@ -80,7 +98,7 @@ nonisolated enum CaptionRenderer {
     static func blockRectTopLeft(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize) -> CGRect? {
         guard let index = snapshot.captions.index(at: time) ?? (snapshot.captions.isEmpty ? nil : 0), !snapshot.captions[index].isBlank else { return nil }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
         let rect = decoratedBounds(of: layout, style: snapshot.style)
         return CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height)

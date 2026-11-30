@@ -62,6 +62,10 @@ final class CaptionItem: Identifiable {
     var placement: PlacementSettings {
         didSet { publish() }
     }
+    /// Where the caption position changes, in time order. `placement` covers the video up to the first one.
+    var positionBreaks: [PositionBreak] = [] {
+        didSet { publish() }
+    }
     var textOptions: TextOptions {
         didSet { publish() }
     }
@@ -117,7 +121,7 @@ final class CaptionItem: Identifiable {
 
     var snapshot: RenderSnapshot {
         RenderSnapshot(captions: captions, style: style, placement: placement, textOptions: textOptions, hold: AppSettings.shared.captionHold,
-                       watermark: watermark)
+                       watermark: watermark, positionBreaks: positionBreaks)
     }
 
     private func publish() {
@@ -156,6 +160,47 @@ final class CaptionItem: Identifiable {
     func exportComposition() -> AVVideoComposition? {
         guard let info else { return nil }
         return CaptionComposition.make(info: info, overlay: CaptionOverlay(snapshot: snapshot))
+    }
+
+    // MARK: - Position sections
+
+    /// The section whose position applies at `time`: the one the caption on screen started in.
+    func sectionIndex(at time: TimeInterval) -> Int {
+        positionBreaks.sectionIndex(at: snapshot.positionTime(at: time))
+    }
+
+    /// Section 0 is the video's own placement; the rest belong to the breaks.
+    func placement(inSection index: Int) -> PlacementSettings {
+        positionBreaks.indices.contains(index - 1) ? positionBreaks[index - 1].placement : placement
+    }
+
+    func setPlacement(_ newValue: PlacementSettings, inSection index: Int) {
+        if index == 0 {
+            placement = newValue
+        } else if positionBreaks.indices.contains(index - 1) {
+            positionBreaks[index - 1].placement = newValue
+        }
+    }
+
+    /// Whether a new position can begin at this caption: not at the first one, which already
+    /// opens the video, and not where a break already sits.
+    func canStartPosition(at captionID: UUID) -> Bool {
+        guard let index = captions.firstIndex(where: { $0.id == captionID }), index > 0 else { return false }
+        let start = captions[index].start
+        return !positionBreaks.contains { $0.time == start }
+    }
+
+    /// Starts a new position at this caption, in the same place as the section it leaves.
+    func startPosition(at captionID: UUID) {
+        guard canStartPosition(at: captionID), let caption = captions.first(where: { $0.id == captionID }) else { return }
+        let section = positionBreaks.sectionIndex(at: caption.start)
+        let position = PositionBreak(time: caption.start, placement: placement(inSection: section))
+        positionBreaks.insert(position, at: section)
+    }
+
+    /// Removes a break; its captions fall back to the position before it.
+    func removePositionBreak(_ id: UUID) {
+        positionBreaks.removeAll { $0.id == id }
     }
 
     // MARK: - Generating captions
