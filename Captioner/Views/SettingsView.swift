@@ -77,6 +77,9 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
             }
+            Tab("Controls", systemImage: "keyboard") {
+                ControlsSettings()
+            }
             Tab("Watched Folders", systemImage: "folder.badge.gearshape") {
                 Form {
                     WatchedFoldersSettings()
