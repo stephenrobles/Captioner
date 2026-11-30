@@ -143,16 +143,20 @@ final class KeyboardController {
 
     #if DEBUG
     /// Development aid for CAPTIONER_DEBUG_KEYS: posts key presses to the main window as if typed.
+    /// A press can carry modifiers, as in cmd+z or shift+cmd+z; an unknown name is a one-second wait.
     func debugPress(_ list: String) async {
         let codes: [String: UInt16] = ["space": 49, "left": 123, "right": 124, "down": 125, "up": 126, "esc": 53, "return": 36,
-                                       "j": 38, "k": 40, "l": 37, "b": 11]
+                                       "j": 38, "k": 40, "l": 37, "b": 11, "z": 6]
+        let flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control]
         NSApp.activate()
-        for name in list.split(separator: ",").map({ $0.lowercased() }) {
+        for press in list.split(separator: ",").map({ $0.lowercased() }) {
             try? await Task.sleep(for: .seconds(1))
-            guard let window = NSApp.windows.first(where: Self.isMain), let code = codes[name] else { continue }
+            let parts = press.split(separator: "+").map(String.init)
+            guard let name = parts.last, let code = codes[name], let window = NSApp.windows.first(where: Self.isMain) else { continue }
+            let modifiers = parts.dropLast().reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(flags[$1] ?? []) }
             window.makeKey()
             let characters = name.count == 1 ? name : name == "space" ? " " : ""
-            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                             windowNumber: window.windowNumber, context: nil, characters: characters,
                                             charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
                 NSApp.postEvent(event, atStart: false)
