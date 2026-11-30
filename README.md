@@ -62,7 +62,8 @@ video file with the captions burned in.
   what you get.
 - **Keyboard playback**: whenever no text box has the cursor, Space plays and pauses, L plays
   (again for double speed), J plays in reverse (again for double speed), K stops, ← / → step a
-  frame, ⇧← / ⇧→ skip, and ↑ / ↓ jump to the previous or next caption. Clicking outside a text
+  frame, ⇧← / ⇧→ skip, ↑ / ↓ jump to the previous or next caption, and B starts a new position
+  at the caption under the playhead. Clicking outside a text
   box, Return or Esc finishes a caption edit and gives the keys back to the player. ⌥Space and
   ⌥⌘← / ⌥⌘→ work everywhere, including while typing. Settings › Controls changes each key (it
   warns when a key is taken by a menu command or a macOS shortcut), sets the skip interval, and

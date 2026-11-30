@@ -115,7 +115,22 @@ final class KeyboardController {
         case .nextFrame: player.stepFrame(by: 1)
         case .previousCaption: moveCaption(by: -1)
         case .nextCaption: moveCaption(by: 1)
+        case .startPosition: startPosition()
         }
+    }
+
+    /// Starts a new caption position at the caption under the playhead, as the caption list's
+    /// "Start New Position Here" does. Beeps where one cannot start: at the first caption, or
+    /// where a position already begins.
+    private func startPosition() {
+        guard let appState, let item = queue?.selected,
+              let index = ShortcutRules.captionTarget(starts: item.captions.map(\.start), time: appState.player.currentTime, offset: 0),
+              item.canStartPosition(at: item.captions[index].id) else {
+            NSSound.beep()
+            return
+        }
+        item.startPosition(at: item.captions[index].id)
+        appState.selectedCaptionID = item.captions[index].id
     }
 
     /// Jumps to the caption before or after the one at the playhead and selects it.
@@ -130,7 +145,7 @@ final class KeyboardController {
     /// Development aid for CAPTIONER_DEBUG_KEYS: posts key presses to the main window as if typed.
     func debugPress(_ list: String) async {
         let codes: [String: UInt16] = ["space": 49, "left": 123, "right": 124, "down": 125, "up": 126, "esc": 53, "return": 36,
-                                       "j": 38, "k": 40, "l": 37]
+                                       "j": 38, "k": 40, "l": 37, "b": 11]
         NSApp.activate()
         for name in list.split(separator: ",").map({ $0.lowercased() }) {
             try? await Task.sleep(for: .seconds(1))

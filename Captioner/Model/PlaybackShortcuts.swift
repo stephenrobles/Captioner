@@ -24,7 +24,7 @@ nonisolated enum ControlStyle: String, Codable, CaseIterable, Sendable {
 
 /// Something a key can do to the player.
 nonisolated enum PlaybackAction: String, Codable, CaseIterable, Identifiable, Sendable {
-    case playPause, playForward, playReverse, stop, skipBack, skipForward, previousFrame, nextFrame, previousCaption, nextCaption
+    case playPause, playForward, playReverse, stop, skipBack, skipForward, previousFrame, nextFrame, previousCaption, nextCaption, startPosition
 
     var id: String { rawValue }
 
@@ -40,6 +40,7 @@ nonisolated enum PlaybackAction: String, Codable, CaseIterable, Identifiable, Se
         case .nextFrame: "Next Frame"
         case .previousCaption: "Previous Caption"
         case .nextCaption: "Next Caption"
+        case .startPosition: "Start New Position"
         }
     }
 
@@ -47,6 +48,7 @@ nonisolated enum PlaybackAction: String, Codable, CaseIterable, Identifiable, Se
     var detail: String? {
         switch self {
         case .playForward, .playReverse: "Press again for double speed"
+        case .startPosition: "At the caption under the playhead"
         default: nil
         }
     }
@@ -63,13 +65,14 @@ nonisolated enum PlaybackAction: String, Codable, CaseIterable, Identifiable, Se
         case .nextFrame: KeyCombo(keyCode: 124, modifiers: 0, key: "\u{F703}")
         case .previousCaption: KeyCombo(keyCode: 126, modifiers: 0, key: "\u{F700}")
         case .nextCaption: KeyCombo(keyCode: 125, modifiers: 0, key: "\u{F701}")
+        case .startPosition: KeyCombo(keyCode: 11, modifiers: 0, key: "b")
         }
     }
 
     /// Whether holding the key down keeps doing it. Stepping does; starting playback does not.
     var repeats: Bool {
         switch self {
-        case .playPause, .playForward, .playReverse, .stop: false
+        case .playPause, .playForward, .playReverse, .stop, .startPosition: false
         default: true
         }
     }
