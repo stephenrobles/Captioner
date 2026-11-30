@@ -199,7 +199,7 @@ final class CaptionItem: Identifiable {
     }
 
     /// Whether break `id` can begin at this caption instead. Never at the first caption, which
-    /// opens the video, and never past a neighbouring break.
+    /// opens the video, and never past a neighboring break.
     func canMovePositionBreak(_ id: UUID, toCaption captionID: UUID) -> Bool {
         guard let index = captions.firstIndex(where: { $0.id == captionID }), index > 0 else { return false }
         return positionBreaks.canMove(id, to: captions[index].start)

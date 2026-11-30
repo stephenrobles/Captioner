@@ -213,7 +213,7 @@ struct CaptionRow: View {
     let isCurrent: Bool
     var isSelected = false
     let item: CaptionItem
-    /// The colour of the caption's position section; nil while the video has a single position.
+    /// The color of the caption's position section; nil while the video has a single position.
     var sectionColor: Color? = nil
     let onSeek: () -> Void
     let onEditTiming: () -> Void

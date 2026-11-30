@@ -26,7 +26,7 @@ nonisolated extension Array where Element == PositionBreak {
 
     /// Keeps a break on the caption it was started at when that caption's start moves, so
     /// retiming the first caption of a section never drops it into the section before. The
-    /// break stays put if the move would carry it past a neighbouring break.
+    /// break stays put if the move would carry it past a neighboring break.
     mutating func captionMoved(from oldStart: TimeInterval, to newStart: TimeInterval) {
         guard oldStart != newStart, let index = firstIndex(where: { $0.time == oldStart }) else { return }
         if index > 0, newStart <= self[index - 1].time { return }
@@ -34,7 +34,7 @@ nonisolated extension Array where Element == PositionBreak {
         self[index].time = newStart
     }
 
-    /// Whether break `id` can begin at `time` instead: it has to stay between its neighbours.
+    /// Whether break `id` can begin at `time` instead: it has to stay between its neighbors.
     func canMove(_ id: UUID, to time: TimeInterval) -> Bool {
         guard let index = firstIndex(where: { $0.id == id }), self[index].time != time else { return false }
         if index > 0, time <= self[index - 1].time { return false }
