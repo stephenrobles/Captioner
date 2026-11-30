@@ -11,6 +11,9 @@ final class KeyboardController {
     private var appState: AppState?
     private var queue: CaptionQueue?
     private var monitors: [Any] = []
+    /// The list the last click landed in, if any. A list that merely has the keyboard, as the
+    /// queue does when the window opens, does not keep the arrow keys; one that was clicked does.
+    private weak var clickedList: NSTableView?
     private var settings: ControlSettings { ControlSettings.shared }
 
     func install(appState: AppState, queue: CaptionQueue) {
@@ -43,11 +46,11 @@ final class KeyboardController {
         window.firstResponder as? NSText
     }
 
-    /// What else might want the key: the queue list with a video selected moves through it
-    /// with the arrows, and a control reached with the keyboard keeps its own keys.
+    /// What else might want the key: the queue list, once it has been clicked, moves through
+    /// its videos with the arrows, and a control reached with the keyboard keeps its own keys.
     private func focus(in window: NSWindow) -> KeyFocus {
         switch window.firstResponder {
-        case let table as NSTableView: table.selectedRow >= 0 ? .list : .none
+        case let table as NSTableView: table === clickedList && table.selectedRow >= 0 ? .list : .none
         case is NSControl: .control
         default: .none
         }
@@ -83,16 +86,20 @@ final class KeyboardController {
     }
 
     private func handleMouseDown(_ event: NSEvent) {
-        guard settings.style == .editor, let window = event.window, Self.isMain(window), window.attachedSheet == nil,
-              window.firstResponder !== window else { return }
+        guard settings.style == .editor, let window = event.window, Self.isMain(window), window.attachedSheet == nil else { return }
         // A click in a text box, a list or a control is a click to use it; anywhere else, the
         // video or the timeline say, hands the keys back to the player.
+        clickedList = nil
         var view = window.contentView?.superview?.hitTest(event.locationInWindow) ?? window.contentView?.hitTest(event.locationInWindow)
         while let current = view {
-            if current is NSText || current is NSControl || current is NSTableView { return }
+            if let table = current as? NSTableView {
+                clickedList = table
+                return
+            }
+            if current is NSText || current is NSControl { return }
             view = current.superview
         }
-        window.makeFirstResponder(nil)
+        if window.firstResponder !== window { window.makeFirstResponder(nil) }
     }
 
     func perform(_ action: PlaybackAction) {
