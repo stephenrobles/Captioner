@@ -143,7 +143,7 @@ final class KeyboardController {
 
     #if DEBUG
     /// Development aid for CAPTIONER_DEBUG_KEYS: posts key presses to the main window as if typed.
-    /// A press can carry modifiers, as in cmd+z or shift+cmd+z; an unknown name is a one-second wait.
+    /// A press can carry modifiers, as in shift+left; an unknown name is a one-second wait.
     func debugPress(_ list: String) async {
         let codes: [String: UInt16] = ["space": 49, "left": 123, "right": 124, "down": 125, "up": 126, "esc": 53, "return": 36,
                                        "j": 38, "k": 40, "l": 37, "b": 11, "z": 6]
@@ -151,6 +151,13 @@ final class KeyboardController {
         NSApp.activate()
         for press in list.split(separator: ",").map({ $0.lowercased() }) {
             try? await Task.sleep(for: .seconds(1))
+            // "undo" and "redo" go straight to the window's undo manager: menu shortcuts are not
+            // delivered while the app is in the background, as it is in a capture run.
+            if press == "undo" || press == "redo" {
+                let manager = NSApp.windows.first(where: Self.isMain)?.undoManager
+                if press == "undo" { manager?.undo() } else { manager?.redo() }
+                continue
+            }
             let parts = press.split(separator: "+").map(String.init)
             guard let name = parts.last, let code = codes[name], let window = NSApp.windows.first(where: Self.isMain) else { continue }
             let modifiers = parts.dropLast().reduce(into: NSEvent.ModifierFlags()) { $0.formUnion(flags[$1] ?? []) }
