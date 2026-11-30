@@ -8,6 +8,7 @@ struct InspectorView: View {
     @Bindable var item: CaptionItem
     @Environment(CaptionQueue.self) private var queue
     @Environment(AppState.self) private var appState
+    @Environment(\.openSettings) private var openSettings
     @State private var confirmRegenerate = false
     @State private var showPositionFor: FrameOrientation?
     @State private var watermarkError: String?
@@ -66,6 +67,19 @@ struct InspectorView: View {
                 .fixedSize()
             }
             LanguagePicker(selection: $item.localeIdentifier, label: "Spoken language")
+            if settings.dictionaries.isEmpty {
+                LabeledContent("Dictionary") {
+                    Button("Set Up…") { openSettings() }
+                        .controlSize(.small)
+                }
+                .help("A dictionary fixes names and other words the speech engine gets wrong. Create one in Settings › Dictionary.")
+            } else {
+                Picker("Dictionary", selection: Binding(get: { settings.dictionary(item.dictionaryID)?.id }, set: { item.dictionaryID = $0 })) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(settings.dictionaries) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .help("Spellings for words the speech engine gets wrong. Manage dictionaries in Settings › Dictionary.")
+            }
             translateRow
             HStack {
                 if item.isTranscribing {

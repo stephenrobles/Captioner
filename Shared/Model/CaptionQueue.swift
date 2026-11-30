@@ -116,6 +116,22 @@ final class CaptionQueue {
         pumpTranscription()
     }
 
+    // MARK: - Dictionaries
+
+    /// A dictionary's words changed: the videos using it take the new spellings. Videos
+    /// edited by hand are left as they are unless `includingEdited`, since for them the
+    /// change is made in place and cannot be undone by changing the dictionary back.
+    func dictionaryChanged(_ id: UUID, includingEdited: Bool = false, except skipped: CaptionItem? = nil) {
+        for item in items where item.dictionaryID == id && item !== skipped {
+            item.applyDictionary(includingEdited: includingEdited)
+        }
+    }
+
+    /// A dictionary was deleted: the videos that used it go back to what the engine heard.
+    func dictionaryRemoved(_ id: UUID) {
+        for item in items where item.dictionaryID == id { item.dictionaryID = nil }
+    }
+
     func clearError() {
         lastError = nil
     }
@@ -135,6 +151,20 @@ final class CaptionQueue {
             self?.transcribingItem = nil
             self?.pumpTranscription()
             #if DEBUG
+            // Development aid: CAPTIONER_DEBUG_DICTIONARY="Siobhan=Shavon|shiv on;Xcode=ex code" puts those words in a
+            // dictionary called Capture and gives it to each video once its captions are ready.
+            if let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_DICTIONARY"], let next, next.status == .ready {
+                let settings = AppSettings.shared
+                var dictionary = settings.dictionaries.first { $0.name == "Capture" } ?? settings.addDictionary(named: "Capture")
+                for entry in list.split(separator: ";") {
+                    let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
+                    guard parts.count == 2 else { continue }
+                    dictionary.add(write: parts[0], heard: parts[1].split(separator: "|").map(String.init))
+                }
+                settings.update(dictionary)
+                next.dictionaryID = dictionary.id
+                next.applyDictionary()
+            }
             // Development aid: CAPTIONER_DEBUG_AUTOEXPORT=1 exports each video as soon as its captions are ready.
             // "2" exports twice in a row, to exercise exporting the same video again.
             if let mode = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_AUTOEXPORT"], mode == "1" || mode == "2", let next, next.status == .ready {

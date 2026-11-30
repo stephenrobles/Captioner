@@ -7,6 +7,8 @@ nonisolated struct TranslationInfo: Hashable, Sendable {
     var targetIdentifier: String
     var originalWords: [TranscriptWord]
     var originalCaptions: [Caption]
+    /// Whether the original captions had been edited by hand, to say so again on the way back.
+    var hadEdits = false
 }
 
 /// Prepares captions for translation and fits translated text back onto the timeline.

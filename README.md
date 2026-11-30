@@ -32,6 +32,20 @@ video file with the captions burned in.
   captions it came from in proportion to their text, so timing and pauses follow the original
   speech. Chinese, Japanese and Thai are split into words with `NLTokenizer`. The original words
   are kept; choosing "Original" restores them, and generating again clears the translation.
+- **Dictionaries** (Settings › Dictionary, Mac): lists of words the engine gets wrong, each with
+  the spelling to write and the forms it is heard as ("Siobhan" when it hears "Shavon" or "shiv
+  on"). Apple's speech engine does not act on vocabulary hints, so the dictionary is applied
+  to the recognized words: whole words only, ignoring capitals, surrounding punctuation and where
+  the spaces fall ("shiv on" also fixes "Shivon"), longest phrase first; a phrase heard as two words becomes one that spans both, and a
+  possessive ending carries over. One dictionary is the default for new videos and each video
+  can pick another, or none, in the inspector; changing it applies at once, without generating
+  again. Right-click a caption and choose Add to Dictionary to add a word from it; near-misses
+  elsewhere in the video are offered, never applied unasked. A video whose captions were edited
+  by hand takes a dictionary change only when it is asked for on that video (Add to Dictionary,
+  or the inspector's picker), because there the words are replaced in place; a translation is
+  left alone. A caption holding a
+  dictionary word carries a small book mark in the list; click it to see the word and what the
+  engine had heard. Title case leaves a word with capitals of its own ("iPhone") as it is.
 - **Generate from**: the video's audio (default) or an SRT / WebVTT file. Subtitle cues are
   split into words timed by length and regrouped to the style.
 - **Speakers**: with Speakers on (detect automatically, or 2, 3 or 4 voices), Captioner listens

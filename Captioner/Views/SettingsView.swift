@@ -77,6 +77,9 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
             }
+            Tab("Dictionary", systemImage: "character.book.closed") {
+                DictionarySettings()
+            }
             Tab("Watched Folders", systemImage: "folder.badge.gearshape") {
                 Form {
                     WatchedFoldersSettings()

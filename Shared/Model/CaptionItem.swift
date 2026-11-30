@@ -54,7 +54,7 @@ final class CaptionItem: Identifiable {
     var style: CaptionStyle {
         didSet {
             if oldValue.grouping != style.grouping, !hasEdits, !rawWords.isEmpty {
-                captions = CaptionBuilder.captions(from: rawWords, grouping: style.grouping)
+                captions = CaptionBuilder.captions(from: corrected(rawWords), grouping: style.grouping)
             }
             publish()
         }
@@ -64,6 +64,10 @@ final class CaptionItem: Identifiable {
     }
     var textOptions: TextOptions {
         didSet { publish() }
+    }
+    /// The user dictionary whose spellings replace what the engine heard; nil for none.
+    var dictionaryID: UUID? {
+        didSet { if oldValue != dictionaryID { applyDictionary() } }
     }
     var watermark: WatermarkSettings {
         didSet { publish() }
@@ -109,6 +113,7 @@ final class CaptionItem: Identifiable {
         style = settings.defaultStyle
         placement = settings.placement
         textOptions = settings.textOptions
+        dictionaryID = settings.dictionary(settings.defaultDictionaryID)?.id
         watermark = settings.watermark
         speakerMode = settings.speakerMode
         overlay = CaptionOverlay(snapshot: RenderSnapshot(captions: [], style: settings.defaultStyle, placement: settings.placement,
@@ -158,11 +163,52 @@ final class CaptionItem: Identifiable {
         return CaptionComposition.make(info: info, overlay: CaptionOverlay(snapshot: snapshot))
     }
 
+    // MARK: - Dictionary
+
+    private var dictionary: UserDictionary? { AppSettings.shared.dictionary(dictionaryID) }
+
+    /// The spellings of this video's dictionary, to mark them in the caption list.
+    var dictionarySpellings: Set<String> {
+        translation == nil ? dictionary?.spellingKeys ?? [] : []
+    }
+
+    /// What the engine heard where `word` now stands, when it was something else: "Shavon"
+    /// for a "Siobhan" the dictionary wrote. Nil when the word is as it was heard, or when the
+    /// caption has been retimed away from the speech.
+    func heard(for word: TranscriptWord) -> String? {
+        let original = rawWords.filter { $0.start >= word.start - 0.02 && $0.start < word.end - 0.001 }.map(\.text).joined(separator: " ")
+        return original.isEmpty || original == word.text ? nil : original
+    }
+
+    /// The recognized words with the dictionary's spellings in place, ready to be grouped.
+    private func corrected(_ words: [TranscriptWord]) -> [TranscriptWord] {
+        dictionary?.applying(to: words) ?? words
+    }
+
+    /// Runs the dictionary over the captions after it, or the choice of it, changed. Unedited
+    /// captions are grouped again from what the engine heard, so switching back to None or to
+    /// another dictionary is clean. Edited ones keep their edits and take the new spellings in
+    /// place, which cannot be taken back by changing the dictionary again: pass
+    /// `includingEdited: false` when the change was not asked for on this video. A translation
+    /// is left alone; the dictionary is for the language that was spoken.
+    func applyDictionary(includingEdited: Bool = true) {
+        guard !captions.isEmpty, translation == nil else { return }
+        if !hasEdits, !rawWords.isEmpty {
+            let rebuilt = CaptionBuilder.captions(from: corrected(rawWords), grouping: style.grouping)
+            // Same words: keep the captions, and with them the selection and the scroll position.
+            if rebuilt.map(\.words) != captions.map(\.words) { captions = rebuilt }
+        } else if includingEdited, let matcher = dictionary?.matcher() {
+            captions = captions.map { caption in
+                Caption(id: caption.id, words: matcher.applying(to: caption.words), speaker: caption.speaker)
+            }
+        }
+    }
+
     // MARK: - Generating captions
 
     func startTranscription(completion: @escaping @MainActor () -> Void) {
         job?.cancel()
-        let job = TranscriptionJob(locale: locale, maskProfanity: !textOptions.showCurseWords)
+        let job = TranscriptionJob(locale: locale, maskProfanity: !textOptions.showCurseWords, vocabulary: dictionary?.vocabulary ?? [])
         self.job = job
         status = .transcribing
         let started = Date()
@@ -173,7 +219,7 @@ final class CaptionItem: Identifiable {
             hasEdits = false
             translation = nil
             translationError = nil
-            captions = CaptionBuilder.captions(from: words, grouping: style.grouping)
+            captions = CaptionBuilder.captions(from: corrected(words), grouping: style.grouping)
             status = .ready
             speakerCount = 0
             if speakerMode.isOn { detectSpeakers() }
@@ -281,7 +327,7 @@ final class CaptionItem: Identifiable {
                 return updated
             }
         } else {
-            captions = CaptionBuilder.captions(from: labelled, grouping: style.grouping)
+            captions = CaptionBuilder.captions(from: corrected(labelled), grouping: style.grouping)
         }
     }
 
@@ -325,7 +371,7 @@ final class CaptionItem: Identifiable {
         hasEdits = false
         translation = nil
         translationError = nil
-        captions = CaptionBuilder.captions(from: words, grouping: style.grouping)
+        captions = CaptionBuilder.captions(from: corrected(words), grouping: style.grouping)
         status = .ready
         speakerCount = 0
         if speakerMode.isOn { detectSpeakers() }
@@ -333,7 +379,7 @@ final class CaptionItem: Identifiable {
 
     func rebuildCaptions() {
         guard !rawWords.isEmpty else { return }
-        captions = CaptionBuilder.captions(from: rawWords, grouping: style.grouping)
+        captions = CaptionBuilder.captions(from: corrected(rawWords), grouping: style.grouping)
         hasEdits = false
     }
 
@@ -347,7 +393,7 @@ final class CaptionItem: Identifiable {
     /// Replaces the captions with translated words, keeping the originals to come back to.
     func applyTranslation(words: [TranscriptWord], targetIdentifier: String) {
         if translation == nil {
-            translation = TranslationInfo(targetIdentifier: targetIdentifier, originalWords: rawWords, originalCaptions: captions)
+            translation = TranslationInfo(targetIdentifier: targetIdentifier, originalWords: rawWords, originalCaptions: captions, hadEdits: hasEdits)
         } else {
             translation?.targetIdentifier = targetIdentifier
         }
@@ -363,7 +409,9 @@ final class CaptionItem: Identifiable {
         captions = translation.originalCaptions
         self.translation = nil
         translationError = nil
-        hasEdits = false
+        hasEdits = translation.hadEdits
+        // The dictionary may have changed, or been chosen, while the translation was showing.
+        applyDictionary()
     }
 
     // MARK: - Editing
