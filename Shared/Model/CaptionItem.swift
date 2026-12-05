@@ -46,8 +46,12 @@ final class CaptionItem: Identifiable {
     private(set) var rawWords: [TranscriptWord] = []
 
     var status: Status = .loading
-    var source: Source = .video
-    var localeIdentifier: String
+    var source: Source = .video {
+        didSet { if oldValue != source { projectDidChange() } }
+    }
+    var localeIdentifier: String {
+        didSet { if oldValue != localeIdentifier { projectDidChange() } }
+    }
     var captions: [Caption] = [] {
         didSet { publish() }
     }
@@ -70,7 +74,11 @@ final class CaptionItem: Identifiable {
     }
     /// Whether, and how many, speakers to look for. Turning it on identifies them; off clears them.
     var speakerMode: SpeakerMode {
-        didSet { if oldValue != speakerMode { speakerModeChanged() } }
+        didSet {
+            guard oldValue != speakerMode else { return }
+            if !isRestoring { speakerModeChanged() }
+            projectDidChange()
+        }
     }
     private(set) var isDetectingSpeakers = false
     /// What detection is doing right now ("Listening for voices…").
@@ -85,7 +93,9 @@ final class CaptionItem: Identifiable {
     /// Arrived through a watched folder: handled without the Finder popping up.
     var isFromWatchedFolder = false
     /// Present while the captions are a translation of the original speech.
-    var translation: TranslationInfo?
+    var translation: TranslationInfo? {
+        didSet { if oldValue != translation { projectDidChange() } }
+    }
     var isTranslating = false
     var translationError: String?
     var exportProgress: Double = 0
@@ -95,6 +105,30 @@ final class CaptionItem: Identifiable {
 
     /// Called whenever the rendered captions change; the preview uses it to repaint a paused frame.
     @ObservationIgnored var onRenderChange: (() -> Void)?
+
+    // The project: the `.captioner` file this video's work is saved in.
+
+    /// Where the work is saved, once it has been saved or was opened from a project. From then
+    /// on every change is written there.
+    private(set) var projectURL: URL?
+    private(set) var projectID = UUID()
+    private(set) var projectCreated = Date()
+    /// How many bytes of video the project file starts with; 0 when it only points to the video.
+    private(set) var projectVideoLength: UInt64 = 0
+    /// True between a change and the moment it reaches the project file.
+    private(set) var hasUnsavedProjectChanges = false
+    /// Why the last save didn't work, if it didn't.
+    var projectError: String?
+    @ObservationIgnored private var isRestoring = false
+    @ObservationIgnored private var restoredFromProject = false
+    @ObservationIgnored private var autosaveTask: Task<Void, Never>?
+    /// Counts changes, so a save can tell whether anything changed while it was writing.
+    @ObservationIgnored private var projectChangeCount = 0
+    @ObservationIgnored private var posterData: Data?
+    @ObservationIgnored private lazy var videoReference = FileReference(url)
+    /// Files this item was given access to (its project, a video found through a bookmark),
+    /// released when it leaves the queue.
+    @ObservationIgnored private var scopedURLs: [URL] = []
 
     var name: String { url.deletingPathExtension().lastPathComponent }
     var renderSize: CGSize { info?.renderSize ?? CGSize(width: 16, height: 9) }
@@ -125,6 +159,7 @@ final class CaptionItem: Identifiable {
     private func publish() {
         overlay.snapshot = snapshot
         onRenderChange?()
+        projectDidChange()
     }
 
     func refreshRender() {
@@ -138,7 +173,8 @@ final class CaptionItem: Identifiable {
             let info = try await CaptionComposition.inspect(asset)
             self.info = info
             composition = CaptionComposition.make(info: info, overlay: overlay)
-            status = .waiting
+            // A project comes back with its captions; only a video saved before it had any is transcribed.
+            status = restoredFromProject && (hasCaptions || !rawWords.isEmpty) ? .ready : .waiting
             Self.log.notice("Loaded \(self.name, privacy: .public): \(Int(info.renderSize.width))×\(Int(info.renderSize.height)) in \(Date().timeIntervalSince(started), format: .fixed(precision: 2))s")
         } catch {
             status = .failed(error.localizedDescription)
@@ -412,5 +448,213 @@ final class CaptionItem: Identifiable {
         captions[index] = captions[index].retimed(start: start, end: end)
         captions = CaptionBuilder.normalized(captions)
         hasEdits = true
+    }
+}
+
+// MARK: - Projects
+
+extension CaptionItem {
+    var projectName: String? { projectURL?.deletingPathExtension().lastPathComponent }
+    /// What lists and titles call this video: its project's name once it is saved as one.
+    /// Exports keep the video's own name.
+    var displayName: String { projectName ?? name }
+    var projectIncludesVideo: Bool { projectVideoLength > 0 }
+
+    /// The video's size on disk, for the "include the video" choice when saving.
+    var videoByteCount: Int64 {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
+    /// Exports of a video that lives inside its project go beside the project, not in the
+    /// hidden folder the video was unpacked to.
+    var preferredExportFolder: URL? {
+        guard let projectURL, url.standardizedFileURL.path.hasPrefix(ProjectFile.mediaDirectory.standardizedFileURL.path) else { return nil }
+        return projectURL.deletingLastPathComponent()
+    }
+
+    /// Keeps access to a file for as long as the item is in the queue.
+    func holdAccess(to url: URL) {
+        if url.startAccessingSecurityScopedResource() { scopedURLs.append(url) }
+    }
+
+    func releaseAccess() {
+        for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
+        scopedURLs = []
+    }
+
+    /// Takes on everything a project file holds. Called once, before the video is loaded.
+    func restore(from contents: ProjectFile.Contents, at url: URL) {
+        let project = contents.project
+        isRestoring = true
+        defer { isRestoring = false }
+        restoredFromProject = true
+        projectURL = url
+        projectID = project.id
+        projectCreated = project.created
+        projectVideoLength = contents.videoLength
+        posterData = project.poster
+        localeIdentifier = LanguageCatalog.normalized(project.language)
+
+        // A font or watermark picture the project carries is put in this device's library
+        // under the name the project uses, so the style finds it.
+        if case .custom(let fontName) = project.style.font, let file = project.fontFile {
+            let name = (fontName as NSString).lastPathComponent
+            let destination = FontLibrary.directory.appending(path: name)
+            if FontLibrary.supportedExtensions.contains(destination.pathExtension.lowercased()), !FileManager.default.fileExists(atPath: destination.path),
+               (try? file.data.write(to: destination, options: .atomic)) != nil {
+                FontLibrary.shared.reload()
+            }
+        }
+        var mark = WatermarkSettings(fileName: project.watermark.fileName.map { ($0 as NSString).lastPathComponent }, opacity: project.watermark.opacity,
+                                     width: project.watermark.width, position: project.watermark.position, margin: project.watermark.margin)
+        if let name = mark.fileName {
+            let destination = WatermarkLibrary.directory.appending(path: name)
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                if let image = project.watermark.image {
+                    try? image.write(to: destination, options: .atomic)
+                } else {
+                    mark.fileName = nil
+                }
+            }
+        }
+
+        style = project.style
+        placement = project.placement
+        textOptions = project.text
+        watermark = mark
+        speakerMode = project.speakers.speakerMode
+        speakerCount = project.speakers.count
+        source = project.source.kind == "subtitles" ? .subtitles(URL(fileURLWithPath: project.source.name ?? "Subtitles")) : .video
+        rawWords = project.words
+        translation = project.translation.map { TranslationInfo(targetIdentifier: $0.target, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions) }
+        captions = project.captions
+        hasEdits = project.edited
+    }
+
+    /// The item as a project file would hold it right now.
+    func makeProject(includingVideo: Bool) -> CaptionProject {
+        let reference = videoReference
+        let video = CaptionProject.Video(fileName: url.lastPathComponent, byteCount: videoByteCount, duration: duration,
+                                         width: Int(renderSize.width.rounded()), height: Int(renderSize.height.rounded()), embedded: includingVideo,
+                                         path: reference.path, homePath: reference.homePath, bookmark: reference.bookmark)
+        let sourceInfo: CaptionProject.Source = switch source {
+        case .video: .init(kind: "video", name: nil)
+        case .subtitles(let url): .init(kind: "subtitles", name: url.lastPathComponent)
+        }
+        var mark = CaptionProject.Watermark(fileName: watermark.fileName, opacity: watermark.opacity, width: watermark.width, position: watermark.position,
+                                            margin: watermark.margin, image: nil)
+        if let name = watermark.fileName { mark.image = try? Data(contentsOf: WatermarkLibrary.directory.appending(path: name)) }
+        var fontFile: CaptionProject.Attachment?
+        if case .custom(let name) = style.font, let data = try? Data(contentsOf: FontLibrary.directory.appending(path: name)) {
+            fontFile = .init(fileName: name, data: data)
+        }
+        return CaptionProject(id: projectID, created: projectCreated, modified: Date(), video: video,
+                              language: Locale(identifier: localeIdentifier).identifier(.bcp47), source: sourceInfo, words: rawWords, captions: captions,
+                              edited: hasEdits,
+                              translation: translation.map { .init(target: $0.targetIdentifier, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions) },
+                              speakers: .init(mode: speakerMode, count: speakerCount), style: style, placement: placement, text: textOptions,
+                              watermark: mark, fontFile: fontFile, poster: posterData)
+    }
+
+    /// A frame with a caption on it, for lists of projects.
+    private func refreshPoster() async {
+        guard info != nil else { return }
+        let shown = captions.first { !$0.isBlank }
+        let time = shown.map { $0.start + min(0.4, $0.duration / 2) } ?? duration * 0.1
+        if let data = await ProjectFile.poster(for: asset, at: time, composition: exportComposition()) { posterData = data }
+    }
+
+    /// The poster as it was last saved, for the recents list.
+    var projectPoster: Data? { posterData }
+
+    /// Saves the work to `url`, which becomes this video's project: later changes go there too.
+    func saveProject(to url: URL, includingVideo: Bool) async throws {
+        autosaveTask?.cancel()
+        await autosaveTask?.value
+        await refreshPoster()
+        let changeCount = projectChangeCount
+        let project = makeProject(includingVideo: includingVideo)
+        let json = try project.encoded()
+        let video = self.url
+        try await Task.detached(priority: .userInitiated) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if includingVideo {
+                try ProjectFile.write(json, embedding: video, to: url)
+            } else {
+                try ProjectFile.write(json, to: url)
+            }
+        }.value
+        if projectURL != url { holdAccess(to: url) }
+        projectURL = url
+        projectVideoLength = includingVideo ? UInt64(max(0, project.video.byteCount)) : 0
+        hasUnsavedProjectChanges = false
+        projectError = nil
+        RecentProjects.shared.note(self)
+        // An edit made while the file was being written isn't in it yet.
+        if projectChangeCount != changeCount { projectDidChange() }
+    }
+
+    /// Called on every change worth saving. A saved project is written again a moment later,
+    /// so a burst of edits (dragging a slider, typing) is one save.
+    private func projectDidChange() {
+        guard !isRestoring else { return }
+        projectChangeCount += 1
+        guard projectURL != nil else { return }
+        hasUnsavedProjectChanges = true
+        let previous = autosaveTask
+        previous?.cancel()
+        autosaveTask = Task { [weak self] in
+            await previous?.value
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            await self?.writeProject()
+        }
+    }
+
+    /// A project found its video somewhere new: remember the new place.
+    func videoWasRelocated() {
+        projectDidChange()
+    }
+
+    /// Writes the project file now, if there is one.
+    func writeProject() async {
+        guard let projectURL else { return }
+        await refreshPoster()
+        let changeCount = projectChangeCount
+        let project = makeProject(includingVideo: projectIncludesVideo)
+        let videoLength = projectVideoLength
+        do {
+            let json = try project.encoded()
+            try await Task.detached(priority: .utility) {
+                if videoLength > 0 {
+                    try ProjectFile.rewrite(json, in: projectURL, keepingVideoOfLength: videoLength)
+                } else {
+                    try ProjectFile.write(json, to: projectURL)
+                }
+            }.value
+            // A newer edit has its own save on the way; only then is the file behind.
+            if projectChangeCount == changeCount { hasUnsavedProjectChanges = false }
+            projectError = nil
+            RecentProjects.shared.note(self)
+        } catch {
+            projectError = error.localizedDescription
+            Self.log.error("Couldn't save project \(projectURL.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Writes any change that hasn't reached the file yet, without waiting: used when the video
+    /// leaves the queue or the app is about to quit.
+    func flushProject() {
+        guard let projectURL, hasUnsavedProjectChanges else { return }
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard let json = try? makeProject(includingVideo: projectIncludesVideo).encoded() else { return }
+        if projectVideoLength > 0 {
+            try? ProjectFile.rewrite(json, in: projectURL, keepingVideoOfLength: projectVideoLength)
+        } else {
+            try? ProjectFile.write(json, to: projectURL)
+        }
+        hasUnsavedProjectChanges = false
     }
 }

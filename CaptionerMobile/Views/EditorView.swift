@@ -12,6 +12,7 @@ struct EditorView: View {
     @State private var showCaptionSettings = false
     @State private var showWatermark = false
     @State private var showDebugGallery = false
+    @State private var showSaveProject = false
     @State private var exportResult: URL?
     @State private var exportNote = ""
     @State private var confirmRegenerate = false
@@ -50,9 +51,29 @@ struct EditorView: View {
                 }
             }
         }
-        .navigationTitle(item.name)
+        .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let project = item.projectName {
+                    Menu {
+                        Section("Saved as “\(project)”. Changes save themselves.") {
+                            Button { showSaveProject = true } label: { Label("Save As…", systemImage: "doc.on.doc") }
+                            Button {
+                                Task {
+                                    await item.writeProject()
+                                    if let url = item.projectURL { shareFile = ShareFile(url: url) }
+                                }
+                            } label: { Label("Share Project…", systemImage: "square.and.arrow.up") }
+                        }
+                    } label: {
+                        Label("Project", systemImage: item.projectError != nil ? "exclamationmark.triangle" : "doc.fill")
+                    }
+                } else {
+                    Button { showSaveProject = true } label: { Label("Save Project", systemImage: "square.and.arrow.down") }
+                        .disabled(item.info == nil)
+                }
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button { showStyle = true } label: { Label("Style", systemImage: "textformat") }
                 Button { showPosition = true } label: { Label("Position", systemImage: "rectangle.bottomthird.inset.filled") }
@@ -76,6 +97,7 @@ struct EditorView: View {
             }
         }
         .sheet(isPresented: $showStyle) { StyleSheet(item: item) }
+        .sheet(isPresented: $showSaveProject) { ProjectSaveSheet(item: item) }
         .sheet(isPresented: $showPosition) { PositionSheet(item: item) }
         .sheet(isPresented: $showCaptionSettings) { CaptionsSheet(item: item) }
         .sheet(isPresented: $showWatermark) { WatermarkSheet(item: item) }
@@ -89,7 +111,7 @@ struct EditorView: View {
         }
         #if DEBUG
         // Development aid for App Store captures: CAPTIONER_DEBUG_SEEK=<seconds> parks the player
-        // there and CAPTIONER_DEBUG_SHEET=style|position|captions|watermark opens that sheet.
+        // there and CAPTIONER_DEBUG_SHEET=style|position|captions|watermark|project opens that sheet.
         .task(id: item.info == nil) {
             guard item.info != nil else { return }
             let env = ProcessInfo.processInfo.environment
@@ -107,6 +129,7 @@ struct EditorView: View {
             case "captions": showCaptionSettings = true
             case "watermark": showWatermark = true
             case "gallery": showDebugGallery = true
+            case "project": showSaveProject = true
             default: break
             }
         }

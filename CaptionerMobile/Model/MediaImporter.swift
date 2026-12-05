@@ -26,6 +26,38 @@ nonisolated enum MediaImporter {
         return folder
     }
 
+    /// Where saved projects go: Documents/Projects, next to Imports and Exports in the Files app.
+    static var projectsDirectory: URL {
+        let folder = URL.documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// The file a project called `name` is saved to. A name that belongs to another project
+    /// is numbered; `current`, the file being saved over, keeps its name.
+    static func projectURL(named name: String, replacing current: URL?) -> URL {
+        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        var candidate = projectsDirectory.appending(path: "\(safe).\(CaptionProject.fileExtension)")
+        var n = 2
+        while FileManager.default.fileExists(atPath: candidate.path), candidate.standardizedFileURL != current?.standardizedFileURL {
+            candidate = projectsDirectory.appending(path: "\(safe) \(n).\(CaptionProject.fileExtension)")
+            n += 1
+        }
+        return candidate
+    }
+
+    /// Deletes a project kept in the Projects folder, and the copy of its video in Imports
+    /// unless `isInUse` says a video in the queue is still playing it. A project kept
+    /// somewhere else (iCloud Drive, another app) is left alone.
+    static func deleteProject(_ entry: RecentProjects.Entry, isInUse: (URL) -> Bool) {
+        guard let url = entry.file.resolve(), url.standardizedFileURL.path.hasPrefix(projectsDirectory.standardizedFileURL.path) else { return }
+        if let contents = try? ProjectFile.read(url) {
+            let video = contents.videoLength > 0 ? ProjectFile.mediaURL(for: contents.project) : contents.project.video.reference?.resolve()
+            if let video, !isInUse(video) { discard(video) }
+        }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     /// Copies a file into Imports under its own name (numbered if that name is taken).
     static func copyIntoImports(_ source: URL) throws -> URL {
         let base = source.deletingPathExtension().lastPathComponent
@@ -63,7 +95,15 @@ nonisolated enum MediaImporter {
 
     /// Removes a video (and its exports) from the app's folders once it leaves the queue.
     static func discard(_ url: URL) {
-        guard url.path.hasPrefix(importsDirectory.path) else { return }
+        guard url.standardizedFileURL.path.hasPrefix(importsDirectory.standardizedFileURL.path) else { return }
         try? FileManager.default.removeItem(at: url)
+    }
+}
+
+extension CaptionQueue {
+    /// Files handed to the app: projects are opened where they are, videos are copied into Imports.
+    func open(_ urls: [URL]) {
+        for url in urls where Self.isProject(url) { openProject(url) }
+        add(MediaImporter.importFiles(urls.filter { !Self.isProject($0) }))
     }
 }

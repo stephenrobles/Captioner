@@ -7,6 +7,14 @@ video file with the captions burned in.
 
 - Drop one or more videos on the window or the Dock icon, or use File › Add Videos… (⌘O).
   Each video is transcribed as soon as it lands in the queue, one at a time.
+- **Projects**: File › Save Project (⌘S) writes a `.captioner` file with one video's captions,
+  timing edits, style, position, watermark, speakers and translation. After the first save,
+  changes save themselves. A project points to its video (and follows it when it is renamed or
+  moved) or, with "Include the video", carries it inside so the one file opens on another Mac,
+  iPhone, iPad or Android phone. Recent projects are in File › Open Recent, the toolbar's Project
+  menu, the Dock menu and the empty window; on iPhone and iPad they are on the home screen, and
+  projects are kept in the app's Projects folder in Files. The format is described in
+  [Docs/ProjectFormat.md](Docs/ProjectFormat.md).
 - **Styles**: fifteen presets in a gallery (All / Monoline / Multiline / Single Word, with
   favorites; single-word styles show only the word being spoken), each
   one editable in the inspector: system sans serif, rounded, serif and monospaced fonts, any
