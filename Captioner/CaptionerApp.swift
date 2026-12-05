@@ -75,6 +75,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_OPEN"] {
             CaptionQueue.shared.add(list.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
         }
+        // Development aid: CAPTIONER_DEBUG_SAVE_PANEL=/folder runs the real Save Project panel for the first video
+        // once it has captions, points it at that folder and confirms it, as a person would; with
+        // CAPTIONER_DEBUG_SAVE_INCLUDE=1 it ticks "Include the video" first.
+        if let folder = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_SAVE_PANEL"] {
+            let include = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_SAVE_INCLUDE"] == "1"
+            Task { @MainActor in
+                while CaptionQueue.shared.items.first?.status != .ready { try? await Task.sleep(for: .milliseconds(300)) }
+                guard let item = CaptionQueue.shared.items.first else { return }
+                let confirm = Timer(timeInterval: 2.5, repeats: false) { _ in
+                    MainActor.assumeIsolated {
+                        guard let panel = NSApp.modalWindow as? NSSavePanel else { NSLog("debug: the save panel isn't up"); return }
+                        panel.directoryURL = URL(fileURLWithPath: folder, isDirectory: true)
+                        let box = (panel.accessoryView as? NSStackView)?.views.first as? NSButton
+                        NSLog("debug: save panel up, name %@, checkbox %@", panel.nameFieldStringValue, box?.title ?? "missing")
+                        if include { box?.state = .on }
+                        let press = Timer(timeInterval: 1.5, repeats: false) { _ in MainActor.assumeIsolated { NSLog("debug: confirming, url %@", panel.url?.path ?? "none"); NSApp.stopModal(withCode: .OK) } }
+                        RunLoop.main.add(press, forMode: .common)
+                    }
+                }
+                RunLoop.main.add(confirm, forMode: .common)
+                CaptionQueue.shared.saveProject(item, saveAs: true)
+                NSLog("debug: save panel closed; project %@", item.projectURL?.path ?? "not saved yet")
+            }
+        }
         // Development aid: CAPTIONER_SNAPSHOT=/path/to.png writes a picture of the main window a few seconds after launch.
         if let path = ProcessInfo.processInfo.environment["CAPTIONER_SNAPSHOT"] {
             let delay = Double(ProcessInfo.processInfo.environment["CAPTIONER_SNAPSHOT_DELAY"] ?? "") ?? 6
