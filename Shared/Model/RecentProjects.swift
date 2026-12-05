@@ -29,13 +29,12 @@ final class RecentProjects {
             var parts: [String] = []
             if duration > 0 { parts.append(TimeFormat.clock(duration)) }
             parts.append(captionCount == 1 ? "1 caption" : "\(captionCount) captions")
-            if includesVideo { parts.append("video included") }
             return parts.joined(separator: " · ")
         }
 
-        /// "clip.mp4 · 1:04 · 93 captions", where there is room for the video's name.
+        /// "clip.mp4 · 1:04 · 93 captions · video included", where there is room for it.
         var longSummary: String {
-            videoName + " · " + summary
+            videoName + " · " + summary + (includesVideo ? " · video included" : "")
         }
     }
 

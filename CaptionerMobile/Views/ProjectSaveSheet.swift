@@ -88,9 +88,18 @@ struct RecentProjectRowMobile: View {
             ProjectPoster(entry: entry)
                 .frame(width: 46, height: 46)
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(entry.name)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if entry.includesVideo {
+                        // The project carries its video with it.
+                        Image(systemName: "film")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Video included")
+                    }
+                }
                 Text(entry.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
