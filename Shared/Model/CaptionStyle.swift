@@ -73,6 +73,68 @@ nonisolated enum FontChoice: Codable, Hashable, Sendable {
         case .custom(let fileName): (fileName as NSString).deletingPathExtension
         }
     }
+
+    // MARK: - Codable
+
+    // Two forms. Saved styles in the app's settings keep the form Swift has always written,
+    // {"system":{"_0":"sansSerif"}}. Project files use the form Captioner for Android shares,
+    // {"type":"system","design":"sansSerif"}. Either one can be read anywhere.
+
+    private enum SettingsKeys: String, CodingKey { case system, installed, custom }
+    private enum SystemKeys: String, CodingKey { case design = "_0" }
+    private enum InstalledKeys: String, CodingKey { case family }
+    private enum CustomKeys: String, CodingKey { case fileName }
+    private enum ProjectKeys: String, CodingKey { case type, design, family, fileName }
+
+    init(from decoder: Decoder) throws {
+        let project = try decoder.container(keyedBy: ProjectKeys.self)
+        if let type = try project.decodeIfPresent(String.self, forKey: .type) {
+            switch type {
+            case "installed": self = .installed(family: try project.decode(String.self, forKey: .family))
+            case "custom": self = .custom(fileName: try project.decode(String.self, forKey: .fileName))
+            default: self = .system(try project.decodeIfPresent(FontDesign.self, forKey: .design) ?? .sansSerif)
+            }
+            return
+        }
+        let c = try decoder.container(keyedBy: SettingsKeys.self)
+        if c.contains(.installed) {
+            self = .installed(family: try c.nestedContainer(keyedBy: InstalledKeys.self, forKey: .installed).decode(String.self, forKey: .family))
+        } else if c.contains(.custom) {
+            self = .custom(fileName: try c.nestedContainer(keyedBy: CustomKeys.self, forKey: .custom).decode(String.self, forKey: .fileName))
+        } else {
+            self = .system(try c.nestedContainer(keyedBy: SystemKeys.self, forKey: .system).decode(FontDesign.self, forKey: .design))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if encoder.userInfo[.projectFile] as? Bool == true {
+            var c = encoder.container(keyedBy: ProjectKeys.self)
+            switch self {
+            case .system(let design):
+                try c.encode("system", forKey: .type)
+                try c.encode(design, forKey: .design)
+            case .installed(let family):
+                try c.encode("installed", forKey: .type)
+                try c.encode(family, forKey: .family)
+            case .custom(let fileName):
+                try c.encode("custom", forKey: .type)
+                try c.encode(fileName, forKey: .fileName)
+            }
+            return
+        }
+        var c = encoder.container(keyedBy: SettingsKeys.self)
+        switch self {
+        case .system(let design):
+            var nested = c.nestedContainer(keyedBy: SystemKeys.self, forKey: .system)
+            try nested.encode(design, forKey: .design)
+        case .installed(let family):
+            var nested = c.nestedContainer(keyedBy: InstalledKeys.self, forKey: .installed)
+            try nested.encode(family, forKey: .family)
+        case .custom(let fileName):
+            var nested = c.nestedContainer(keyedBy: CustomKeys.self, forKey: .custom)
+            try nested.encode(fileName, forKey: .fileName)
+        }
+    }
 }
 
 nonisolated enum FontWeight: String, Codable, CaseIterable, Sendable {

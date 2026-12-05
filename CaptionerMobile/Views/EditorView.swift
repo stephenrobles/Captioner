@@ -12,6 +12,7 @@ struct EditorView: View {
     @State private var showCaptionSettings = false
     @State private var showWatermark = false
     @State private var showDebugGallery = false
+    @State private var showSaveProject = false
     @State private var exportResult: URL?
     @State private var exportNote = ""
     @State private var confirmRegenerate = false
@@ -53,6 +54,26 @@ struct EditorView: View {
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let project = item.projectName {
+                    Menu {
+                        Section("Saved as “\(project)”. Changes save themselves.") {
+                            Button { showSaveProject = true } label: { Label("Save As…", systemImage: "doc.on.doc") }
+                            Button {
+                                Task {
+                                    await item.writeProject()
+                                    if let url = item.projectURL { shareFile = ShareFile(url: url) }
+                                }
+                            } label: { Label("Share Project…", systemImage: "square.and.arrow.up") }
+                        }
+                    } label: {
+                        Label("Project", systemImage: item.projectError != nil ? "exclamationmark.triangle" : "doc.fill")
+                    }
+                } else {
+                    Button { showSaveProject = true } label: { Label("Save Project", systemImage: "square.and.arrow.down") }
+                        .disabled(item.info == nil)
+                }
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button { showStyle = true } label: { Label("Style", systemImage: "textformat") }
                 Button { showPosition = true } label: { Label("Position", systemImage: "rectangle.bottomthird.inset.filled") }
@@ -76,6 +97,7 @@ struct EditorView: View {
             }
         }
         .sheet(isPresented: $showStyle) { StyleSheet(item: item) }
+        .sheet(isPresented: $showSaveProject) { ProjectSaveSheet(item: item) }
         .sheet(isPresented: $showPosition) { PositionSheet(item: item) }
         .sheet(isPresented: $showCaptionSettings) { CaptionsSheet(item: item) }
         .sheet(isPresented: $showWatermark) { WatermarkSheet(item: item) }

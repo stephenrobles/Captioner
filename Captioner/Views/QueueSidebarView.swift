@@ -17,6 +17,14 @@ struct QueueSidebarView: View {
                         Button("Generate Captions Again") { queue.transcribeAgain(item) }
                             .disabled(item.status.isBusy)
                         Divider()
+                        Button(item.projectURL == nil ? "Save Project…" : "Save Project") { queue.saveProject(item) }
+                            .disabled(item.info == nil)
+                        Button("Save Project As…") { queue.saveProject(item, saveAs: true) }
+                            .disabled(item.info == nil)
+                        Divider()
+                        if let project = item.projectURL {
+                            Button("Show Project in Finder") { NSWorkspace.shared.activateFileViewerSelecting([project]) }
+                        }
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
                         Button("Remove from Queue") { queue.remove([item.id]) }
                     }
@@ -70,6 +78,13 @@ struct QueueRow: View {
                     ProgressView(value: progress)
                         .controlSize(.mini)
                 }
+            }
+            if let project = item.projectName {
+                Spacer(minLength: 0)
+                Image(systemName: item.projectError != nil ? "exclamationmark.triangle" : (item.hasUnsavedProjectChanges ? "doc.badge.ellipsis" : "doc"))
+                    .font(.caption)
+                    .foregroundStyle(item.projectError != nil ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                    .help(item.projectError.map { "“\(project)” couldn't be saved: \($0)" } ?? "Saved in the project “\(project)”. Changes save themselves.")
             }
         }
         .padding(.vertical, 2)

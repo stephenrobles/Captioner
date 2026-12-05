@@ -53,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        CaptionQueue.shared.flushProjects()
+    }
+
     /// Closing the window quits, unless folders are being watched.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !FolderWatcher.shared.isWatching && CaptionQueue.shared.items.isEmpty

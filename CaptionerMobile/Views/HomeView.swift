@@ -12,12 +12,22 @@ struct HomeView: View {
     @State private var isImporting = false
     @State private var importError: String?
     @State private var path: [CaptionItem.ID] = []
+    /// The video the Files picker is being asked for when a project's own can't be found.
+    @State private var locating: MissingVideo?
+
+    private var recents: RecentProjects { RecentProjects.shared }
+
+    /// Saved projects that aren't open in the list above.
+    private var closedProjects: [RecentProjects.Entry] {
+        let open = Set(queue.items.filter { $0.projectURL != nil }.map(\.projectID))
+        return recents.entries.filter { !open.contains($0.id) }
+    }
 
     var body: some View {
         @Bindable var queue = queue
         NavigationStack(path: $path) {
             Group {
-                if queue.items.isEmpty {
+                if queue.items.isEmpty && closedProjects.isEmpty {
                     emptyState
                 } else {
                     list
@@ -50,11 +60,41 @@ struct HomeView: View {
             guard !items.isEmpty else { return }
             importPicked(items)
         }
-        .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importingFiles, allowedContentTypes: locating == nil ? [.movie, .captionerProject] : [.movie],
+                      allowsMultipleSelection: locating == nil) { result in
+            let missing = locating
+            locating = nil
             switch result {
-            case .success(let urls): queue.add(MediaImporter.importFiles(urls))
+            case .success(let urls):
+                if let missing {
+                    // The video a project was waiting for.
+                    if let video = MediaImporter.importFiles(urls).first { queue.locate(missing, at: video) }
+                } else {
+                    queue.open(urls)
+                }
             case .failure(let error): importError = error.localizedDescription
             }
+        }
+        .onChange(of: queue.openedProjectID) { _, id in
+            // A project was opened: show it.
+            guard let id else { return }
+            queue.openedProjectID = nil
+            path = [id]
+        }
+        .alert("Video Not Found", isPresented: Binding(get: { queue.missingVideo != nil }, set: { if !$0 { queue.missingVideo = nil } }), presenting: queue.missingVideo) { missing in
+            Button("Choose Video…") {
+                locating = missing
+                queue.missingVideo = nil
+                importingFiles = true
+            }
+            Button("Cancel", role: .cancel) { queue.missingVideo = nil }
+        } message: { missing in
+            Text("“\(missing.videoName)”, the video for the project “\(missing.projectName)”, isn't on this device. Choose it in Files to open the project.")
+        }
+        .alert("Project", isPresented: Binding(get: { queue.projectAlert != nil }, set: { if !$0 { queue.projectAlert = nil } })) {
+            Button("OK") { queue.projectAlert = nil }
+        } message: {
+            Text(queue.projectAlert ?? "")
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         #if DEBUG
@@ -82,16 +122,49 @@ struct HomeView: View {
 
     private var list: some View {
         List {
-            ForEach(queue.items) { item in
-                NavigationLink(value: item.id) {
-                    QueueRowMobile(item: item)
+            if queue.items.isEmpty {
+                Section {
+                    PhotosPicker(selection: $pickerItems, maxSelectionCount: 20, matching: .videos) {
+                        Label("Choose from Photos", systemImage: "photo.on.rectangle")
+                    }
+                    Button { importingFiles = true } label: {
+                        Label("Choose from Files", systemImage: "folder")
+                    }
+                } header: {
+                    Text("Add a Video")
+                }
+            } else {
+                Section {
+                    ForEach(queue.items) { item in
+                        NavigationLink(value: item.id) {
+                            QueueRowMobile(item: item)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let removed = offsets.map { queue.items[$0] }
+                        // A saved project keeps its video so it can be opened again.
+                        let discard = removed.filter { $0.projectURL == nil }.map(\.url)
+                        queue.remove(Set(removed.map(\.id)))
+                        for url in discard { MediaImporter.discard(url) }
+                    }
                 }
             }
-            .onDelete { offsets in
-                let ids = offsets.map { queue.items[$0].id }
-                let urls = offsets.map { queue.items[$0].url }
-                queue.remove(Set(ids))
-                for url in urls { MediaImporter.discard(url) }
+            if !closedProjects.isEmpty {
+                Section {
+                    ForEach(closedProjects) { entry in
+                        Button { queue.openRecent(entry) } label: {
+                            RecentProjectRowMobile(entry: entry)
+                        }
+                    }
+                    .onDelete { offsets in
+                        for entry in offsets.map({ closedProjects[$0] }) {
+                            MediaImporter.deleteProject(entry) { video in queue.items.contains { $0.url.standardizedFileURL == video.standardizedFileURL } }
+                            recents.remove(entry.id)
+                        }
+                    }
+                } header: {
+                    Text("Recent Projects")
+                }
             }
         }
     }
@@ -150,6 +223,13 @@ struct QueueRowMobile: View {
                 if let progress {
                     ProgressView(value: progress)
                 }
+            }
+            if item.projectURL != nil {
+                Spacer(minLength: 0)
+                Image(systemName: item.projectError != nil ? "exclamationmark.triangle" : "doc")
+                    .font(.footnote)
+                    .foregroundStyle(item.projectError != nil ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                    .accessibilityLabel(item.projectError != nil ? "Project couldn't be saved" : "Saved as a project")
             }
         }
         .padding(.vertical, 2)

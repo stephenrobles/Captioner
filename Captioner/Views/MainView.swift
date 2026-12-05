@@ -26,7 +26,7 @@ struct MainView: View {
                         ItemDetailView(item: item)
                             .id(item.id)
                     } else {
-                        DropZoneView(onChoose: queue.openPanel)
+                        DropZoneView(onChoose: queue.openPanel, onOpenProject: queue.openProjectPanel, onOpenRecent: queue.openRecent)
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -51,9 +51,9 @@ struct MainView: View {
         }
         .toolbar { toolbarContent }
         .dropDestination(for: URL.self) { urls, _ in
-            let videos = urls.filter(CaptionQueue.isVideo)
-            guard !videos.isEmpty else { return false }
-            queue.add(videos)
+            let accepted = urls.filter { CaptionQueue.isVideo($0) || CaptionQueue.isProject($0) }
+            guard !accepted.isEmpty else { return false }
+            queue.add(accepted)
             return true
         } isTargeted: { dropTargeted = $0 }
         .overlay {
@@ -72,6 +72,11 @@ struct MainView: View {
             if let item = queue.selected {
                 StyleGalleryView(item: item)
             }
+        }
+        .alert("Project", isPresented: Binding(get: { queue.projectAlert != nil }, set: { if !$0 { queue.projectAlert = nil } })) {
+            Button("OK") { queue.projectAlert = nil }
+        } message: {
+            Text(queue.projectAlert ?? "")
         }
         .alert("Export Failed", isPresented: Binding(get: { queue.lastError != nil }, set: { if !$0 { queue.clearError() } })) {
             Button("OK") { queue.clearError() }
@@ -111,6 +116,24 @@ struct MainView: View {
             }
             .disabled(!queue.items.contains { $0.hasCaptions && !$0.status.isBusy })
             .help("Export every video that has captions (⇧⌘E)")
+            Menu {
+                Button(queue.selected?.projectURL == nil ? "Save Project…" : "Save Project") { if let item = queue.selected { queue.saveProject(item) } }
+                    .disabled(queue.selected?.info == nil)
+                Button("Save Project As…") { if let item = queue.selected { queue.saveProject(item, saveAs: true) } }
+                    .disabled(queue.selected?.info == nil)
+                Divider()
+                Button("Open Project…") { queue.openProjectPanel() }
+                if !RecentProjects.shared.entries.isEmpty {
+                    Section("Recent Projects") {
+                        ForEach(RecentProjects.shared.entries.prefix(10)) { entry in
+                            Button(entry.name) { queue.openRecent(entry) }
+                        }
+                    }
+                }
+            } label: {
+                Label("Project", systemImage: "doc")
+            }
+            .help("Save this video's captions as a project, or open one you saved (⌘S)")
             Button { AppSettings.shared.showTimeline.toggle() } label: {
                 Label("Timeline", systemImage: "timeline.selection")
             }

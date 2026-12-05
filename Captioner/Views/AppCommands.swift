@@ -7,6 +7,7 @@ struct AppCommands: Commands {
     let appState: AppState
 
     private var selected: CaptionItem? { queue.selected }
+    private var recents: RecentProjects { RecentProjects.shared }
     private var player: PlayerController { appState.player }
 
     var body: some Commands {
@@ -18,9 +19,26 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Add Videos…") { queue.openPanel() }
                 .keyboardShortcut("o")
+            Button("Open Project…") { queue.openProjectPanel() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+            Menu("Open Recent") {
+                ForEach(recents.entries) { entry in
+                    Button(entry.name) { queue.openRecent(entry) }
+                }
+                if !recents.entries.isEmpty { Divider() }
+                Button("Clear Menu") { recents.clear() }
+                    .disabled(recents.entries.isEmpty)
+            }
         }
 
-        CommandGroup(after: .saveItem) {
+        CommandGroup(replacing: .saveItem) {
+            Button(selected?.projectURL == nil ? "Save Project…" : "Save Project") { if let selected { queue.saveProject(selected) } }
+                .keyboardShortcut("s")
+                .disabled(selected == nil || selected?.info == nil)
+            Button("Save Project As…") { if let selected { queue.saveProject(selected, saveAs: true) } }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(selected == nil || selected?.info == nil)
+            Divider()
             Button("Export Selected Video") { if let id = queue.selectedID { queue.export([id]) } }
                 .keyboardShortcut("e")
                 .disabled(!(selected?.hasCaptions ?? false) || (selected?.status.isBusy ?? true))
