@@ -455,6 +455,9 @@ final class CaptionItem: Identifiable {
 
 extension CaptionItem {
     var projectName: String? { projectURL?.deletingPathExtension().lastPathComponent }
+    /// What lists and titles call this video: its project's name once it is saved as one.
+    /// Exports keep the video's own name.
+    var displayName: String { projectName ?? name }
     var projectIncludesVideo: Bool { projectVideoLength > 0 }
 
     /// The video's size on disk, for the "include the video" choice when saving.

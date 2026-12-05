@@ -51,7 +51,7 @@ struct EditorView: View {
                 }
             }
         }
-        .navigationTitle(item.name)
+        .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -75,6 +75,15 @@ struct HomeView: View {
             case .failure(let error): importError = error.localizedDescription
             }
         }
+        .onChange(of: importingFiles) { _, showing in
+            // The picker was closed without choosing a video for a waiting project.
+            if !showing, locating != nil {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    locating = nil
+                }
+            }
+        }
         .onChange(of: queue.openedProjectID) { _, id in
             // A project was opened: show it.
             guard let id else { return }
@@ -85,7 +94,11 @@ struct HomeView: View {
             Button("Choose Video…") {
                 locating = missing
                 queue.missingVideo = nil
-                importingFiles = true
+                // The picker can't come up until this alert has finished going away.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    importingFiles = true
+                }
             }
             Button("Cancel", role: .cancel) { queue.missingVideo = nil }
         } message: { missing in
@@ -221,7 +234,7 @@ struct QueueRowMobile: View {
             statusIcon
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.name)
+                Text(item.displayName)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)

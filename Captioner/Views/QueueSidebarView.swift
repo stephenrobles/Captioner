@@ -68,7 +68,7 @@ struct QueueRow: View {
             statusIcon
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
+                Text(item.displayName)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
