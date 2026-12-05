@@ -24,12 +24,18 @@ final class RecentProjects {
         var captionCount: Int
         var includesVideo: Bool
 
-        /// "clip.mp4 · 1:04 · 93 captions"
+        /// "1:04 · 93 captions"
         var summary: String {
-            var parts = [videoName]
+            var parts: [String] = []
             if duration > 0 { parts.append(TimeFormat.clock(duration)) }
             parts.append(captionCount == 1 ? "1 caption" : "\(captionCount) captions")
+            if includesVideo { parts.append("video included") }
             return parts.joined(separator: " · ")
+        }
+
+        /// "clip.mp4 · 1:04 · 93 captions", where there is room for the video's name.
+        var longSummary: String {
+            videoName + " · " + summary
         }
     }
 

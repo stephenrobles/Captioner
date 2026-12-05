@@ -98,6 +98,12 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         #if DEBUG
+        // Development aid: CAPTIONER_DEBUG_OPEN_RECENT=1 opens the newest recent project at launch.
+        .task {
+            if ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_OPEN_RECENT"] != nil, let newest = recents.entries.first {
+                queue.openRecent(newest)
+            }
+        }
         // Development aid: CAPTIONER_DEBUG_EDIT=1 opens the first video's editor as soon as it is in the queue.
         .task {
             guard ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_EDIT"] != nil else { return }
@@ -155,6 +161,7 @@ struct HomeView: View {
                         Button { queue.openRecent(entry) } label: {
                             RecentProjectRowMobile(entry: entry)
                         }
+                        .buttonStyle(.plain)
                     }
                     .onDelete { offsets in
                         for entry in offsets.map({ closedProjects[$0] }) {

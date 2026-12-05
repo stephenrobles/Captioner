@@ -341,6 +341,8 @@ final class CaptionQueue {
         RecentProjects.shared.note(item)
         Task {
             await item.load()
+            // Again now that the video's length is known.
+            RecentProjects.shared.note(item)
             pumpTranscription()
         }
         return item

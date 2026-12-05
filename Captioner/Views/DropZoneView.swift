@@ -92,7 +92,7 @@ struct RecentProjectRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .lineLimit(1)
-                    Text(entry.summary)
+                    Text(entry.longSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

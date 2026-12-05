@@ -122,6 +122,8 @@ final class CaptionItem: Identifiable {
     @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private var restoredFromProject = false
     @ObservationIgnored private var autosaveTask: Task<Void, Never>?
+    /// Counts changes, so a save can tell whether anything changed while it was writing.
+    @ObservationIgnored private var projectChangeCount = 0
     @ObservationIgnored private var posterData: Data?
     @ObservationIgnored private lazy var videoReference = FileReference(url)
     /// Files this item was given access to (its project, a video found through a bookmark),
@@ -567,6 +569,7 @@ extension CaptionItem {
         autosaveTask?.cancel()
         await autosaveTask?.value
         await refreshPoster()
+        let changeCount = projectChangeCount
         let project = makeProject(includingVideo: includingVideo)
         let json = try project.encoded()
         let video = self.url
@@ -585,12 +588,16 @@ extension CaptionItem {
         hasUnsavedProjectChanges = false
         projectError = nil
         RecentProjects.shared.note(self)
+        // An edit made while the file was being written isn't in it yet.
+        if projectChangeCount != changeCount { projectDidChange() }
     }
 
     /// Called on every change worth saving. A saved project is written again a moment later,
     /// so a burst of edits (dragging a slider, typing) is one save.
     private func projectDidChange() {
-        guard projectURL != nil, !isRestoring else { return }
+        guard !isRestoring else { return }
+        projectChangeCount += 1
+        guard projectURL != nil else { return }
         hasUnsavedProjectChanges = true
         let previous = autosaveTask
         previous?.cancel()
@@ -611,6 +618,7 @@ extension CaptionItem {
     func writeProject() async {
         guard let projectURL else { return }
         await refreshPoster()
+        let changeCount = projectChangeCount
         let project = makeProject(includingVideo: projectIncludesVideo)
         let videoLength = projectVideoLength
         do {
@@ -622,7 +630,8 @@ extension CaptionItem {
                     try ProjectFile.write(json, to: projectURL)
                 }
             }.value
-            hasUnsavedProjectChanges = false
+            // A newer edit has its own save on the way; only then is the file behind.
+            if projectChangeCount == changeCount { hasUnsavedProjectChanges = false }
             projectError = nil
             RecentProjects.shared.note(self)
         } catch {

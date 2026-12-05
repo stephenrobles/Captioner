@@ -111,7 +111,7 @@ struct EditorView: View {
         }
         #if DEBUG
         // Development aid for App Store captures: CAPTIONER_DEBUG_SEEK=<seconds> parks the player
-        // there and CAPTIONER_DEBUG_SHEET=style|position|captions|watermark opens that sheet.
+        // there and CAPTIONER_DEBUG_SHEET=style|position|captions|watermark|project opens that sheet.
         .task(id: item.info == nil) {
             guard item.info != nil else { return }
             let env = ProcessInfo.processInfo.environment
@@ -129,6 +129,7 @@ struct EditorView: View {
             case "captions": showCaptionSettings = true
             case "watermark": showWatermark = true
             case "gallery": showDebugGallery = true
+            case "project": showSaveProject = true
             default: break
             }
         }

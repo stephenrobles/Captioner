@@ -95,7 +95,6 @@ struct RecentProjectRowMobile: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
             }
             Spacer(minLength: 4)
             Text(entry.date, format: .relative(presentation: .named))
