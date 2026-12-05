@@ -351,27 +351,48 @@ nonisolated enum ProjectFile {
         }
     }
 
-    /// Writes a project with `video` inside it. The file is built beside the destination and
-    /// swapped in whole, so a failed copy never leaves half a project behind.
+    /// Writes a project with `video` inside it. The file is built somewhere it can be swapped in
+    /// from, so a failed copy never leaves half a project behind. Where no such place can be
+    /// used (a sandboxed app is only given the one file the person named), it is written in place.
     static func write(_ json: Data, embedding video: URL, to url: URL) throws {
         let fileManager = FileManager.default
-        let temporary = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).captioner-saving")
-        do {
-            try fileManager.copyItem(at: video, to: temporary)
-            let handle = try FileHandle(forWritingTo: temporary)
+        func append(to file: URL) throws {
+            let handle = try FileHandle(forWritingTo: file)
             defer { try? handle.close() }
             try handle.seekToEnd()
             try handle.write(contentsOf: json)
             try handle.write(contentsOf: trailer(forJSONOfLength: json.count))
             try handle.synchronize()
-        } catch {
-            try? fileManager.removeItem(at: temporary)
-            throw error
         }
-        if fileManager.fileExists(atPath: url.path) {
-            _ = try fileManager.replaceItemAt(url, withItemAt: temporary)
-        } else {
-            try fileManager.moveItem(at: temporary, to: url)
+        do {
+            let folder = try fileManager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+            defer { try? fileManager.removeItem(at: folder) }
+            let temporary = folder.appending(path: url.lastPathComponent)
+            try fileManager.copyItem(at: video, to: temporary)
+            try append(to: temporary)
+            if fileManager.fileExists(atPath: url.path) {
+                _ = try fileManager.replaceItemAt(url, withItemAt: temporary)
+            } else {
+                try fileManager.moveItem(at: temporary, to: url)
+            }
+        } catch {
+            // In place: the video's bytes, then the rest.
+            guard video.standardizedFileURL != url.standardizedFileURL else { throw error }
+            let input = try FileHandle(forReadingFrom: video)
+            defer { try? input.close() }
+            guard fileManager.createFile(atPath: url.path, contents: nil) else { throw error }
+            let output = try FileHandle(forWritingTo: url)
+            do {
+                try output.truncate(atOffset: 0)
+                while let chunk = try input.read(upToCount: 4 * 1024 * 1024), !chunk.isEmpty {
+                    try output.write(contentsOf: chunk)
+                }
+                try output.close()
+                try append(to: url)
+            } catch {
+                try? output.close()
+                throw error
+            }
         }
     }
 
