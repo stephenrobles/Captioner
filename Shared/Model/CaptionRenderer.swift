@@ -52,8 +52,18 @@ nonisolated struct CaptionLayout {
     var lines: [[LaidWord]]
     /// Bounds of the laid-out text, bottom-left origin.
     var blockRect: CGRect
+    /// For each laid-out word, its place among the caption's words. They differ once a word is not
+    /// drawn: a hidden filler, or one that was nothing but punctuation with punctuation off.
+    var sourceIndices: [Int] = []
 
     var words: [LaidWord] { lines.flatMap { $0 } }
+
+    /// Where the caption's word `index` sits among the laid-out words. A word that is not drawn
+    /// gives the drawn word before it, so the highlight waits there instead of jumping ahead.
+    func laidIndex(ofWord index: Int?) -> Int? {
+        guard let index else { return nil }
+        return sourceIndices.lastIndex { $0 <= index }
+    }
 }
 
 /// Draws captions with Core Text. Coordinates are Core Graphics' (origin bottom-left),
@@ -80,7 +90,7 @@ nonisolated enum CaptionRenderer {
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
         let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
-        draw(layout, style: snapshot.style, activeIndex: shown.activeIndex, time: time, in: context)
+        draw(layout, style: snapshot.style, activeIndex: layout.laidIndex(ofWord: shown.activeIndex), time: time, in: context)
     }
 
     /// The region a caption occupies at `time`, with room for its decorations; nil when nothing shows.
@@ -161,9 +171,11 @@ nonisolated enum CaptionRenderer {
         let maxWidth = max(fontSize, size.width * placement.maxWidth)
 
         var entries: [(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)] = []
-        for word in caption.words {
+        var sourceIndices: [Int] = []
+        for (index, word) in caption.words.enumerated() {
             let text = style.letterCase.apply(to: TextTransforms.apply(textOptions, to: word.text))
             guard !text.isEmpty else { continue }
+            sourceIndices.append(index)
             let ctLine = line(for: text)
             entries.append((word, text, ctLine, CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))))
         }
@@ -205,7 +217,7 @@ nonisolated enum CaptionRenderer {
             lines.append(laid)
         }
         if block.isNull { block = CGRect(x: size.width / 2, y: centerY, width: 0, height: 0) }
-        return CaptionLayout(captionID: caption.id, speaker: caption.speaker, fontSize: fontSize, ascent: ascent, descent: descent, lines: lines, blockRect: block)
+        return CaptionLayout(captionID: caption.id, speaker: caption.speaker, fontSize: fontSize, ascent: ascent, descent: descent, lines: lines, blockRect: block, sourceIndices: sourceIndices)
     }
 
     /// How many words go on each line when every line takes as many as fit in `maxWidth`.
