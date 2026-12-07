@@ -13,6 +13,9 @@ struct EditorView: View {
     @State private var showWatermark = false
     @State private var showDebugGallery = false
     @State private var showSaveProject = false
+    @Environment(\.undoManager) private var undoManager
+    /// Bumped whenever the undo history changes, so the Undo and Redo buttons follow it.
+    @State private var undoChanges = 0
     @State private var exportResult: URL?
     @State private var exportNote = ""
     @State private var confirmRegenerate = false
@@ -54,7 +57,12 @@ struct EditorView: View {
         .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                let _ = undoChanges
+                Button { undoManager?.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                    .disabled(!(undoManager?.canUndo ?? false))
+                Button { undoManager?.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }
+                    .disabled(!(undoManager?.canRedo ?? false))
                 if let project = item.projectName {
                     Menu {
                         Section("Saved as “\(project)”. Changes save themselves.") {
@@ -79,25 +87,30 @@ struct EditorView: View {
                 Button { showPosition = true } label: { Label("Position", systemImage: "rectangle.bottomthird.inset.filled") }
                 Button { showCaptionSettings = true } label: { Label("Captions", systemImage: "captions.bubble") }
                 Button { showWatermark = true } label: { Label("Watermark", systemImage: "rectangle.inset.topright.filled") }
-                Button { settings.showTimeline.toggle() } label: { Label("Timeline", systemImage: "timeline.selection") }
-                    .symbolVariant(showTimeline ? .fill : .none)
                 Spacer()
-                Button {
-                    queue.export([item.id])
+                // One Export button, so it is always on the bar: two of them pushed both into the
+                // overflow menu on an iPhone.
+                Menu {
+                    Button { queue.export([item.id]) } label: { Label("Export Video", systemImage: "film") }
+                    Button { queue.export([item.id], captionsOnly: true) } label: {
+                        Label("Export Captions Only (Transparent)", systemImage: "checkerboard.rectangle")
+                    }
                 } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
-                }
-                .disabled(!item.hasCaptions || item.status.isBusy)
-                Button {
-                    queue.export([item.id], captionsOnly: true)
-                } label: {
-                    Label("Export Captions Only (Transparent)", systemImage: "checkerboard.rectangle")
                 }
                 .disabled(!item.hasCaptions || item.status.isBusy)
             }
         }
         .sheet(isPresented: $showStyle) { StyleSheet(item: item) }
         .sheet(isPresented: $showSaveProject) { ProjectSaveSheet(item: item) }
+        // Caption and position edits register with the window's undo history.
+        .onAppear { item.undoManager = undoManager }
+        .onChange(of: undoManager) { _, manager in item.undoManager = manager }
+        // Not the checkpoint notification: that one is posted on every pass of the run loop, and
+        // redrawing for each kept the app too busy to load the video.
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { _ in undoChanges &+= 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in undoChanges &+= 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in undoChanges &+= 1 }
         .sheet(isPresented: $showPosition) { PositionSheet(item: item) }
         .sheet(isPresented: $showCaptionSettings) { CaptionsSheet(item: item) }
         .sheet(isPresented: $showWatermark) { WatermarkSheet(item: item) }

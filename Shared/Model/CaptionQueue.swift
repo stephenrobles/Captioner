@@ -59,6 +59,7 @@ final class CaptionQueue {
         var added: [CaptionItem] = []
         for url in videos where !items.contains(where: { $0.url == url }) {
             let item = CaptionItem(url: url, settings: settings)
+            prepareForUndo(item)
             items.append(item)
             added.append(item)
         }
@@ -68,6 +69,16 @@ final class CaptionQueue {
                 await item.load()
                 pumpTranscription()
             }
+        }
+    }
+
+    /// Before an undo or redo changes a video: finish the text being typed and bring the video
+    /// to the front, so the change is never made out of sight.
+    private func prepareForUndo(_ item: CaptionItem) {
+        item.willRestore = { [weak self, weak item] in
+            guard let self, let item else { return }
+            Self.endTextEditing()
+            if selectedID != item.id { selectedID = item.id }
         }
     }
 
@@ -120,6 +131,8 @@ final class CaptionQueue {
     func remove(_ ids: Set<CaptionItem.ID>) {
         for item in items where ids.contains(item.id) {
             item.cancelTranscription()
+            item.forgetEdits()
+            item.willRestore = nil
             if exportingItem === item { cancelExport() }
             item.flushProject()
             item.releaseAccess()
@@ -133,6 +146,29 @@ final class CaptionQueue {
         items.removeAll { ids.contains($0.id) }
         if let selectedID, ids.contains(selectedID) { self.selectedID = items.first?.id }
         pumpTranscription()
+    }
+
+    // MARK: - Dictionaries
+
+    /// A dictionary's words changed: the videos using it take the new spellings. Videos
+    /// edited by hand are left as they are unless `includingEdited`, since for them the
+    /// change is made in place and cannot be undone by changing the dictionary back.
+    func dictionaryChanged(_ id: UUID, includingEdited: Bool = false, except skipped: CaptionItem? = nil) {
+        for item in items where item.dictionaryID == id && item !== skipped {
+            item.applyDictionary(includingEdited: includingEdited)
+        }
+    }
+
+    /// A dictionary was deleted: the videos that used it go back to what the engine heard.
+    func dictionaryRemoved(_ id: UUID) {
+        for item in items where item.dictionaryID == id { item.dictionaryID = nil }
+    }
+
+    /// Finishes whatever text box is being typed in, saving it, before an undo changes the captions.
+    private static func endTextEditing() {
+        #if os(macOS)
+        if let window = NSApp.keyWindow, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+        #endif
     }
 
     func clearError() {
@@ -154,6 +190,34 @@ final class CaptionQueue {
             self?.transcribingItem = nil
             self?.pumpTranscription()
             #if DEBUG
+            // Development aid: CAPTIONER_DEBUG_DICTIONARY="Siobhan=Shavon|shiv on;Xcode=ex code" puts those words in a
+            // dictionary called Capture and gives it to each video once its captions are ready.
+            if let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_DICTIONARY"], let next, next.status == .ready {
+                let settings = AppSettings.shared
+                var dictionary = settings.dictionaries.first { $0.name == "Capture" } ?? settings.addDictionary(named: "Capture")
+                for entry in list.split(separator: ";") {
+                    let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
+                    guard parts.count == 2 else { continue }
+                    dictionary.add(write: parts[0], heard: parts[1].split(separator: "|").map(String.init))
+                }
+                settings.update(dictionary)
+                next.dictionaryID = dictionary.id
+                next.applyDictionary()
+            }
+            // Development aid: CAPTIONER_DEBUG_POSITIONS=3:0.2,6:0.5 starts a new position at the fourth and seventh
+            // captions (counted from zero), with the captions 20% and 50% of the way down the frame.
+            if let list = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_POSITIONS"], let next, next.status == .ready {
+                for entry in list.split(separator: ",") {
+                    let parts = entry.split(separator: ":")
+                    guard parts.count == 2, let index = Int(parts[0]), let vertical = Double(parts[1]), next.captions.indices.contains(index) else { continue }
+                    let caption = next.captions[index]
+                    next.startPosition(at: caption.id)
+                    let section = next.positionBreaks.sectionIndex(at: caption.start)
+                    var placement = next.placement(inSection: section)
+                    placement[next.orientation].vertical = vertical
+                    next.setPlacement(placement, inSection: section)
+                }
+            }
             // Development aid: CAPTIONER_DEBUG_AUTOEXPORT=1 exports each video as soon as its captions are ready.
             // "2" exports twice in a row, to exercise exporting the same video again, and "captions"
             // exports the captions alone on a transparent background.
@@ -384,6 +448,7 @@ final class CaptionQueue {
     @discardableResult
     private func addProject(_ contents: ProjectFile.Contents, at url: URL, video: URL) -> CaptionItem {
         let item = CaptionItem(url: video, settings: settings)
+        prepareForUndo(item)
         item.holdAccess(to: url)
         item.holdAccess(to: video)
         item.restore(from: contents, at: url)

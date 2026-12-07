@@ -22,6 +22,7 @@ struct SettingsView: View {
                         Toggle("Show punctuation", isOn: $settings.textOptions.showPunctuation)
                         Toggle("Title case", isOn: $settings.textOptions.titleCase)
                         Toggle("Show curse words", isOn: $settings.textOptions.showCurseWords)
+                        Toggle("Hide filler words (um, uh)", isOn: $settings.textOptions.hideFillerWords)
                         Text("Speech is recognized on this Mac with Apple's on-device engine; nothing leaves your computer. A language's model downloads the first time you use it. Languages marked “dictation model” use Apple's earlier on-device dictation engine, which covers more languages at lower accuracy. Videos you add start with these settings and the last style you used.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -35,28 +36,6 @@ struct SettingsView: View {
             Tab("Export", systemImage: "square.and.arrow.up") {
                 Form {
                     Section("Export") {
-                        Picker("Save exports", selection: $settings.exportLocation) {
-                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        if settings.exportLocation == .folder {
-                            LabeledContent("Folder") {
-                                HStack {
-                                    Text(settings.exportFolder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Ask when exporting")
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Button("Choose…") { chooseFolder() }
-                                }
-                            }
-                        } else if !settings.folderGrants.isEmpty {
-                            LabeledContent("Allowed folders") {
-                                HStack {
-                                    Text("\(settings.folderGrants.count)")
-                                        .foregroundStyle(.secondary)
-                                    Button("Forget") { settings.forgetFolderGrants() }
-                                }
-                            }
-                        }
                         Picker("Video codec", selection: $settings.exportCodec) {
                             ForEach(ExportCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
@@ -79,8 +58,44 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
             }
-            Tab("Watched Folders", systemImage: "folder.badge.gearshape") {
+            Tab("Controls", systemImage: "keyboard") {
+                ControlsSettings()
+            }
+            Tab("Dictionary", systemImage: "character.book.closed") {
+                DictionarySettings()
+            }
+            Tab("Folders", systemImage: "folder") {
                 Form {
+                    Section {
+                        Picker("Save to", selection: $settings.exportLocation) {
+                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        if settings.exportLocation == .folder {
+                            LabeledContent("Custom folder") {
+                                HStack {
+                                    Text(settings.exportFolder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Ask when exporting")
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button("Choose…") { chooseFolder() }
+                                }
+                            }
+                        } else if !settings.folderGrants.isEmpty {
+                            LabeledContent("Allowed folders") {
+                                HStack {
+                                    Text("\(settings.folderGrants.count)")
+                                        .foregroundStyle(.secondary)
+                                    Button("Forget") { settings.forgetFolderGrants() }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Output Folder")
+                    } footer: {
+                        Text("Same as Source saves each exported video in the folder its source file is in. Custom Folder saves them all in one place. Videos from watched folders are saved the same way. Captioner can only write where you let it: the first export into a folder asks you to allow it once.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     WatchedFoldersSettings()
                 }
                 .formStyle(.grouped)
@@ -117,7 +132,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "Choose where exported videos are saved."
+        panel.message = "Choose the output folder for exported videos."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.setExportFolder(url)
     }

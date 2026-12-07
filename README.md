@@ -21,7 +21,8 @@ video file with the captions burned in.
   font installed on the Mac, or a `.ttf` / `.otf` file you add; weight, size, case, tracking;
   colors for the text, the active word, its highlight box or underline, line backgrounds,
   outline and shadow; "pop" and "words appear as spoken" animations; and how many words and
-  lines go in a caption. The default style matches a white bold sans serif with a magenta box
+  lines go in a caption. Balance lines (on by default) evens out a caption that wraps, so the
+  last line is never one stranded word; turn it off to fill each line before starting the next. The default style matches a white bold sans serif with a magenta box
   behind the spoken word, one line of about four words.
 - **Saved styles**: after editing a style in the inspector, the bookmark button next to its name
   saves it under your own name (or updates the saved copy). Saved styles live in the gallery's
@@ -31,7 +32,19 @@ video file with the captions burned in.
 - **Position** is kept separately for 16:9 and 9:16 frames: a vertical slider, left / center /
   right alignment, side margin and maximum width. Drag the caption in the preview to move it.
   Defaults: three quarters of the way down a portrait frame, near the bottom of a landscape one.
-- **Transcription controls**: show punctuation, title case, show curse words. They apply when
+- **Position sections**: right-click a caption and choose "Start New Position Here" to give
+  everything from that caption on its own position, until the next break. A divider and a colored
+  edge mark each section in the caption list, and a colored band under the timeline ruler shows
+  where they fall. The Position controls and dragging in the preview change the section at the
+  playhead; drag a divider onto another caption (or right-click it for Move Break Up / Down) to
+  start the position there instead, and right-click a divider to remove its break. A break is kept as a time, so it survives
+  "Rebuild from Transcript", and a caption stays in the position of the section it starts in, so
+  it never moves while it is on screen. Style and size stay the same across sections. On iPhone
+  and iPad the command is in a caption's long-press menu, and the Position sheet and dragging in
+  the preview change the section at the playhead; moving or removing a break is done on the Mac
+  or with Undo.
+- **Transcription controls**: show punctuation, title case, show curse words, hide filler words
+  ("um", "uh", "er", "hmm" and the like). They apply when
   captions are drawn, so toggling them never loses an edit. With curse words hidden the engine's
   own etiquette replacements are requested as well, so generating again restores the words.
 - **Translate to**: after captions exist, pick a target language and Apple's on-device
@@ -40,6 +53,20 @@ video file with the captions burned in.
   captions it came from in proportion to their text, so timing and pauses follow the original
   speech. Chinese, Japanese and Thai are split into words with `NLTokenizer`. The original words
   are kept; choosing "Original" restores them, and generating again clears the translation.
+- **Dictionaries** (Settings › Dictionary, Mac): lists of words the engine gets wrong, each with
+  the spelling to write and the forms it is heard as ("Siobhan" when it hears "Shavon" or "shiv
+  on"). Apple's speech engine does not act on vocabulary hints, so the dictionary is applied
+  to the recognized words: whole words only, ignoring capitals, surrounding punctuation and where
+  the spaces fall ("shiv on" also fixes "Shivon"), longest phrase first; a phrase heard as two words becomes one that spans both, and a
+  possessive ending carries over. One dictionary is the default for new videos and each video
+  can pick another, or none, in the inspector; changing it applies at once, without generating
+  again. Right-click a caption and choose Add to Dictionary to add a word from it; near-misses
+  elsewhere in the video are offered, never applied unasked. A video whose captions were edited
+  by hand takes a dictionary change only when it is asked for on that video (Add to Dictionary,
+  or the inspector's picker), because there the words are replaced in place; a translation is
+  left alone. A caption holding a
+  dictionary word carries a small book mark in the list; click it to see the word and what the
+  engine had heard. Title case leaves a word with capitals of its own ("iPhone") as it is.
 - **Generate from**: the video's audio (default) or an SRT / WebVTT file. Subtitle cues are
   split into words timed by length and regrouped to the style.
 - **Speakers**: with Speakers on (detect automatically, or 2, 3 or 4 voices), Captioner listens
@@ -57,10 +84,27 @@ video file with the captions burned in.
   place (word timings are shared out again by length), right-click to split before a word, merge
   with the next caption, insert a blank line, edit the timing, or delete. A caption with no text
   is a blank line: it keeps its span and shows nothing, so the caption before it ends exactly
-  when the blank starts. "Rebuild from Transcript" regroups from the original words.
+  when the blank starts. A caption stays up until the next one begins (or for the hold time
+  when nothing follows), so recognized speech does not flicker between phrases; once its end has
+  been moved, on the timeline or in Edit Timing, it leaves at that end instead. "Rebuild from
+  Transcript" regroups from the original words.
+- **Undo**: ⌘Z and ⇧⌘Z take back and redo caption edits (text, split, merge, blank line,
+  timing, speaker, delete, rebuild) and position changes (a new, moved or removed break, and
+  moving the captions; one drag is one step). While the cursor is in a caption ⌘Z undoes typing
+  as in any text box. The history is forgotten when the captions are generated, imported,
+  translated or regrouped again.
 - The preview plays the video through the same compositor the export uses, so what you see is
-  what you get. ⌥Space plays and pauses, ⌥⌘← / ⌥⌘→ skip 5 s.
-- **Watched folders** (Settings › Watched Folders): every video that arrives in a watched folder
+  what you get.
+- **Keyboard playback**: whenever no text box has the cursor, Space plays and pauses, L plays
+  (again for double speed), J plays in reverse (again for double speed), K stops, ← / → step a
+  frame, ⇧← / ⇧→ skip, ↑ / ↓ jump to the previous or next caption, and B starts a new position
+  at the caption under the playhead. Clicking outside a text
+  box, Return or Esc finishes a caption edit and gives the keys back to the player. ⌥Space and
+  ⌥⌘← / ⌥⌘→ work everywhere, including while typing. Settings › Controls changes each key (it
+  warns when a key is taken by a menu command or a macOS shortcut), sets the skip interval, and
+  has a Classic style with only the menu shortcuts. Reverse runs at a few frames per second on
+  long-GOP video: the player has to decode back from the previous keyframe.
+- **Watched folders** (Settings › Folders): every video that arrives in a watched folder
   is added to the queue, captioned with the default style, position and controls, and exported
   with the Export settings, then announced with a notification. Files already in the folder when
   it is added are ignored; a new file is picked up once its size has stopped changing. Captioner's
@@ -69,9 +113,9 @@ video file with the captions burned in.
   as SubRip (.srt), WebVTT (.vtt) or plain text (.txt), with the transcription controls applied and
   blank lines left out (they become paragraph breaks in the text). `SubtitleWriter` is the shared
   writer; the Android app produces the same files.
-- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` next to the original
-  or into a folder chosen in Settings, at the source resolution and frame rate with the audio
-  passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
+- **Export** (⌘E, or ⇧⌘E for every video) writes `<name> Captioned.mp4` to the output
+  folder set in Settings › Folders, Same as Source (the default) or a custom folder, at the
+  source resolution and frame rate with the audio passed through. H.264 by default, HEVC optional. Rotated iPhone footage is composited upright.
 - **Export Captions Only (Transparent)** (⌥⌘E, the arrow beside the toolbar's Export button, or
   the queue's context menu) writes `<name> Captions.mov` instead: only the captions, over a
   transparent background, to lay over the video in an editor. Same upright size, frame rate,
@@ -86,19 +130,22 @@ video file with the captions burned in.
 
 The `Captioner iOS` target (`CaptionerMobile/`) is the same engine with an iPhone-first shell:
 a queue list, an editor with the live preview, caption list and a bottom bar for the Style,
-Position and Captions sheets, and Export. Videos come from the Photos picker, the Files picker,
+Position, Captions and Watermark sheets, and Export. Undo and Redo are in the top bar beside the
+project's Save button; they take back the same edits as on the Mac. The switch that shows the
+timeline is in the caption list's header. Videos come from the Photos picker, the Files picker,
 or "Open in Captioner" and are copied into Documents/Imports; exports land in Documents/Exports
 (visible in the Files app) and are added to Photos unless that is turned off in Settings.
-Export Captions Only (Transparent), beside Export in the editor's bottom bar, writes the transparent
+The Export button opens a short menu: Export Video, or Export Captions Only (Transparent), which writes the transparent
 `<name> Captions.mov` there too; it is never added to Photos, which can re-encode a video on
 its way out and drop the alpha channel, so its Exported alert only offers Share….
 Return, or the Done button above the keyboard, finishes a caption edit; the context menu (long
-press) has the same split, merge, blank line and timing commands as the Mac. The Captions sheet's
+press) has the same split, merge, blank line, new position and timing commands as the Mac. The Captions sheet's
 Caption File section writes an SRT, VTT or text file into Captioner's folder in Files and opens the
 share sheet; the Exported alert's Share… button opens the share sheet for the video. On wide screens
 (iPad, or an unfolded iPhone: a regular width class or at least 600 points) the editor puts the video
 on the left and the caption list beside it instead of stacking them.
-Watched folders, Open at Login and Sparkle are Mac-only. Translation, saved styles, fonts
+Watched folders, dictionaries, keyboard playback, Open at Login and Sparkle are Mac-only (a video
+that had a dictionary on the Mac keeps its spellings here). Translation, saved styles, fonts
 (system designs, installed families, or imported files), speakers (in the Captions sheet) and the
 watermark (its own sheet, with images from Photos or Files) work the same way as on the Mac.
 
@@ -163,13 +210,20 @@ play it fine, and the iOS 26 simulators do too; it is a known Xcode 27 simulator
 - The window's detail and inspector columns are wrapped in a `GeometryReader` on purpose: without
   it, the transport bar's minimum size fed back into the split view and AppKit threw
   "more Update Constraints in Window passes than there are views in the window".
+- `KeyboardController` (Mac) holds two local event monitors. Key presses for the main window go
+  through `ShortcutRules.decision`: typing when the first responder is an `NSText` (the field
+  editor), playback otherwise, never while an input method is composing. Left clicks outside a
+  text box resign the first responder so the keys return to the player. `ControlSettings` stores
+  the style, `PlaybackShortcuts` and skip interval; `TakenShortcuts` reads the menu bar and
+  `CopySymbolicHotKeys` for the conflict check. `CAPTIONER_DEBUG_KEYS=l,l,k` presses keys.
 - `OTHER_LDFLAGS` links AVKit, AVFoundation and Speech explicitly (see Transcriber's notes on
   `VideoPlayer` aborting when only the SwiftUI overlay is linked).
 - Debug-only helpers for working without a screen: `CAPTIONER_SNAPSHOT=/path.png` (with
   `CAPTIONER_SNAPSHOT_DELAY` seconds) writes a picture of the window plus a `.tree.txt` view
   dump; `CAPTIONER_DEBUG_AUTOEXPORT=1` exports each video as soon as its captions are ready (`2` exports
   it twice, `captions` exports the captions alone on a transparent background); `CAPTIONER_DEBUG_OPEN=/a.mp4:/b.mp4` adds videos at launch; `CAPTIONER_DEBUG_TRANSLATE=es`
-  translates each video once its captions are ready. When testing from a shell
+  translates each video once its captions are ready; `CAPTIONER_DEBUG_POSITIONS=3:0.2,6:0.5` starts a new
+  position at those captions (counted from zero) at that height. When testing from a shell
   while the app is also running from Xcode, kill only your own PID, never `pkill -x Captioner`.
   Set `exportLocation` / `exportFolderPath` with `defaults write fm.beard.Captioner …` to keep
   test exports out of the source folder, or pass them for one run only as launch arguments

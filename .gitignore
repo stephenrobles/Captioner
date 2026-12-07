@@ -4,3 +4,6 @@ dist/
 xcuserdata/
 .swiftpm/
 Marketing/compose-duo
+
+Marketing/AppStore/iPhone-iPad/framed/
+Marketing/AppStore/iPhone-Duo/framed/

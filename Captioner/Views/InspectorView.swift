@@ -8,6 +8,7 @@ struct InspectorView: View {
     @Bindable var item: CaptionItem
     @Environment(CaptionQueue.self) private var queue
     @Environment(AppState.self) private var appState
+    @Environment(\.openSettings) private var openSettings
     @State private var confirmRegenerate = false
     @State private var showPositionFor: FrameOrientation?
     @State private var watermarkError: String?
@@ -66,6 +67,19 @@ struct InspectorView: View {
                 .fixedSize()
             }
             LanguagePicker(selection: $item.localeIdentifier, label: "Spoken language")
+            if settings.dictionaries.isEmpty {
+                LabeledContent("Dictionary") {
+                    Button("Set Up…") { openSettings() }
+                        .controlSize(.small)
+                }
+                .help("A dictionary fixes names and other words the speech engine gets wrong. Create one in Settings › Dictionary.")
+            } else {
+                Picker("Dictionary", selection: Binding(get: { settings.dictionary(item.dictionaryID)?.id }, set: { item.dictionaryID = $0 })) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(settings.dictionaries) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .help("Spellings for words the speech engine gets wrong. Manage dictionaries in Settings › Dictionary.")
+            }
             translateRow
             HStack {
                 if item.isTranscribing {
@@ -336,6 +350,8 @@ struct InspectorView: View {
     private func applyToAll() {
         for other in queue.items where other !== item {
             other.style = item.style
+            // An undo puts the position back with the captions; this change is not one of its steps.
+            other.forgetEdits()
             other.placement = item.placement
             other.textOptions = item.textOptions
             other.watermark = item.watermark
@@ -346,50 +362,7 @@ struct InspectorView: View {
     // MARK: - Position
 
     private var positionSection: some View {
-        Section {
-            let orientation = showPositionFor ?? item.orientation
-            Picker("Frame", selection: Binding(get: { orientation }, set: { showPositionFor = $0 })) {
-                ForEach(FrameOrientation.allCases, id: \.self) { o in
-                    Text(o == item.orientation ? "\(o.title) (this video)" : o.title).tag(o)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            let binding = Binding(get: { item.placement[orientation] }, set: { item.placement[orientation] = $0 })
-            LabeledContent("Vertical") {
-                HStack {
-                    Slider(value: binding.vertical, in: 0.05...0.97)
-                    Text("\(Int(binding.wrappedValue.vertical * 100))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, alignment: .trailing)
-                }
-            }
-            Picker("Alignment", selection: binding.alignment) {
-                ForEach(CaptionAlignment.allCases, id: \.self) { alignment in
-                    Image(systemName: alignment.symbolName).tag(alignment)
-                }
-            }
-            .pickerStyle(.segmented)
-            LabeledContent("Side margin") {
-                Slider(value: binding.horizontalInset, in: 0...0.2)
-            }
-            LabeledContent("Max width") {
-                Slider(value: binding.maxWidth, in: 0.4...1)
-            }
-            HStack {
-                Text("Drag the caption in the preview to move it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Reset") {
-                    item.placement[orientation] = orientation == .portrait ? .portraitDefault : .landscapeDefault
-                }
-                .controlSize(.small)
-            }
-        } header: {
-            Text("Position")
-        }
+        PositionControls(item: item, showPositionFor: $showPositionFor)
     }
 
     // MARK: - Transcription controls
@@ -399,6 +372,7 @@ struct InspectorView: View {
             Toggle("Show punctuation", isOn: $item.textOptions.showPunctuation)
             Toggle("Title case", isOn: $item.textOptions.titleCase)
             Toggle("Show curse words", isOn: $item.textOptions.showCurseWords)
+            Toggle("Hide filler words (um, uh)", isOn: $item.textOptions.hideFillerWords)
             if item.textOptions.showCurseWords, item.job?.maskProfanity == true, item.hasCaptions {
                 Text("These captions were generated with curse words hidden. Generate them again to show the words.")
                     .font(.caption)
@@ -423,5 +397,79 @@ enum NamePrompt {
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? defaultValue : name
+    }
+}
+
+/// The position controls for the section at the playhead. A view of its own so that only this
+/// part of the inspector follows the player's clock.
+private struct PositionControls: View {
+    @Bindable var item: CaptionItem
+    @Binding var showPositionFor: FrameOrientation?
+    @Environment(AppState.self) private var appState
+    /// The section a slider is being dragged in, so it keeps changing that one if the playhead
+    /// moves into the next section meanwhile.
+    @State private var editingSection: Int?
+
+    var body: some View {
+        // With a single position there is nothing to follow, so the player's clock is not read.
+        let section = item.positionBreaks.isEmpty ? 0 : editingSection ?? item.sectionIndex(at: appState.player.currentTime)
+        let pin: (Bool) -> Void = { editing in editingSection = editing ? section : nil }
+        Section {
+            let orientation = showPositionFor ?? item.orientation
+            Picker("Frame", selection: Binding(get: { orientation }, set: { showPositionFor = $0 })) {
+                ForEach(FrameOrientation.allCases, id: \.self) { o in
+                    Text(o == item.orientation ? "\(o.title) (this video)" : o.title).tag(o)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            let binding = Binding(get: { item.placement(inSection: section)[orientation] }, set: { newValue in
+                var placement = item.placement(inSection: section)
+                placement[orientation] = newValue
+                item.setPlacement(placement, inSection: section)
+            })
+            LabeledContent("Vertical") {
+                HStack {
+                    Slider(value: binding.vertical, in: 0.05...0.97, onEditingChanged: pin)
+                    Text("\(Int(binding.wrappedValue.vertical * 100))%")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, alignment: .trailing)
+                }
+            }
+            Picker("Alignment", selection: binding.alignment) {
+                ForEach(CaptionAlignment.allCases, id: \.self) { alignment in
+                    Image(systemName: alignment.symbolName).tag(alignment)
+                }
+            }
+            .pickerStyle(.segmented)
+            LabeledContent("Side margin") {
+                Slider(value: binding.horizontalInset, in: 0...0.2, onEditingChanged: pin)
+            }
+            LabeledContent("Max width") {
+                Slider(value: binding.maxWidth, in: 0.4...1, onEditingChanged: pin)
+            }
+            HStack {
+                Text(item.positionBreaks.isEmpty ? "Drag the caption in the preview to move it." : "Changes apply to the position at the playhead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset") {
+                    binding.wrappedValue = orientation == .portrait ? .portraitDefault : .landscapeDefault
+                }
+                .controlSize(.small)
+            }
+        } header: {
+            if item.positionBreaks.isEmpty {
+                Text("Position")
+            } else {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(PositionSectionColor.color(forSection: section))
+                        .frame(width: 8, height: 8)
+                    Text("Position \(section + 1)")
+                }
+            }
+        }
     }
 }

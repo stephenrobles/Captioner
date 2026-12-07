@@ -42,6 +42,22 @@ struct DropZoneView: View {
                 }
                 .font(.callout)
                 .help("The language of the speech in the videos you add. Each video can be changed in the inspector.")
+                if !settings.dictionaries.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("Dictionary")
+                            .foregroundStyle(.secondary)
+                        // Read through the list, so a default whose dictionary is gone shows as None.
+                        Picker("Dictionary", selection: Binding(get: { settings.dictionary(settings.defaultDictionaryID)?.id },
+                                                                set: { settings.defaultDictionaryID = $0 })) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(settings.dictionaries) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    .font(.callout)
+                    .help("The dictionary of tricky words for the videos you add. Each video can be changed in the inspector.")
+                }
                 if !recents.entries.isEmpty {
                     recentProjects
                         .padding(.top, 8)

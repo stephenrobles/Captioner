@@ -1,12 +1,37 @@
 # iPhone Duo screenshots (inner display, 2853 × 2007)
 
-Five shots for the App Store `APP_IPHONE_DUO` slot, which earns the "Made for iPhone Duo"
-badge. Framed like Kan Do's and Stash's sets: the whole device in Apple's Duo frame under a
-centered white SF Bold headline, here on Captioner's magenta-to-violet icon gradient. Raw
-captures are in `raw/` (taken on the real inner display of the shared "iPhone Duo" simulator,
-D65DCFDC…, unfolded flat in Device Hub, with `INNER=1 SIM=D65DCFDC-E39E-47E6-9F1C-4F485D1D9D56`); the
-earlier status-bar-less Resizable captures are in `raw/resizable/`. Composed shots sit beside this
-file. First used on iOS 1.2.1 (8).
+Four shots for the App Store `APP_IPHONE_DUO` slot, which earns the "Made for iPhone Duo" badge,
+in the same style as the iPhone, iPad and Mac sets since 1.6: a white headline on the dark purple
+taken from the icon, and the unfolded Duo in Apple's frame running off the bottom edge.
+
+| Shot | Headline | Capture |
+|---|---|---|
+| duo-01 | Animated captions, word by word | the editor (Granular Volume reel, 4.5 s) |
+| duo-02 | Fifteen styles, all yours to change | the style gallery |
+| duo-03 | Fix the words, retime on a timeline | the editor (Mic Icon reel, 5.2 s) |
+| duo-04 | Save projects, pick up where you left off | the home screen with Recent Projects |
+
+## Recipe (1.6)
+
+1. **Projects.** The same three `.captioner` projects with their videos inside as the iPhone and
+   iPad set (see `../iPhone-iPad/README.md`).
+2. **Simulator.** The "iPhone Duo" simulator (iOS 27.2), light appearance,
+   `simctl status_bar … override --time 9:41`. Unfold it: Claude's simulator tool does this with
+   `set_posture open`; by hand, unfold it in Device Hub. Build the Debug "Captioner iOS" scheme for
+   it and install.
+3. **Captures** (`raw/`). `simctl launch` with `SIMCTL_CHILD_CAPTIONER_DEBUG_OPEN=<project>`,
+   `_SEEK`, `_SHEET=gallery`, `_STILL=1` and `_RECENTS=shots` (a list of its own, so only the three
+   projects show on the home screen), then a screenshot of the inner display, 2853 × 2007.
+   `simctl io … screenshot` hung on this runtime; the simulator tool's screenshot saves the same
+   full-size picture.
+4. **Frames.** The Frames CLI or its MCP on `raw/*.png` into `framed/` (not kept in the
+   repository): it picks "iPhone Duo Inner Landscape" from the size.
+5. **Compose.** `cd Marketing && swift make-store-shots.swift` writes `duo-0N.png` here.
+
+## The 1.2.1 set
+
+`1.2.1/` holds the five shots first used on iOS 1.2.1 (8) and their captures, one device under
+a headline on the icon's magenta-to-violet gradient. What follows is how those were made.
 
 | Shot | Video (BT Shorts) | Seek | Look | Headline |
 |---|---|---|---|---|

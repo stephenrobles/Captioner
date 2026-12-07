@@ -18,6 +18,7 @@ struct CaptionerApp: App {
                 .environment(queue)
                 .environment(appState)
                 .frame(minWidth: 960, minHeight: 600)
+                .onAppear { KeyboardController.shared.install(appState: appState, queue: queue) }
         }
         .defaultSize(width: 1320, height: 820)
         .commands {
@@ -107,6 +108,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         frame.size = NSSize(width: size[0], height: size[1])
                         window.setFrame(frame, display: true)
                     }
+                    // Drawn as the active window even when another app is in front, so a capture never shows
+                    // it dimmed. Captures are taken while someone may be working in another app, and taking
+                    // the focus from them is not on.
+                    DebugCapture.drawWindowsAsActive()
+                    // CAPTIONER_DEBUG_SELECT=<name> shows that video once everything has been added, since
+                    // projects finish opening in no fixed order.
+                    if let name = ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_SELECT"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                            if let item = CaptionQueue.shared.items.first(where: { $0.displayName == name }) { CaptionQueue.shared.selectedID = item.id }
+                        }
+                    }
                 }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -141,3 +153,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 }
+
+#if DEBUG
+/// Development aid for captures (CAPTIONER_SNAPSHOT_SIZE): makes AppKit draw this app's windows with their
+/// active look (colored window buttons, full-strength toolbar) whether or not the app is in front.
+enum DebugCapture {
+    static func drawWindowsAsActive() {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        for name in ["_hasActiveAppearance", "_hasActiveControls", "hasKeyAppearance", "hasMainAppearance", "_hasKeyAppearance", "_hasMainAppearance"] {
+            if let method = class_getInstanceMethod(NSWindow.self, NSSelectorFromString(name)) {
+                method_setImplementation(method, imp_implementationWithBlock(yes))
+            }
+        }
+        if let method = class_getInstanceMethod(NSApplication.self, NSSelectorFromString("isActive")) {
+            method_setImplementation(method, imp_implementationWithBlock(yes))
+        }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        for window in NSApp.windows {
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
+            window.contentView?.superview?.needsDisplay = true
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(kind)?.needsDisplay = true }
+            window.display()
+        }
+    }
+}
+#endif

@@ -79,6 +79,8 @@ struct StyleEditorView: View {
                 Stepper("Lines per caption: \(style.grouping.maxLines)", value: $style.grouping.maxLines, in: 1...3)
                 Stepper("Words per line: \(style.grouping.maxWordsPerLine)", value: $style.grouping.maxWordsPerLine, in: 1...10)
                 Stepper("Characters per line: \(style.grouping.maxCharactersPerLine)", value: $style.grouping.maxCharactersPerLine, in: 8...48)
+                Toggle("Balance lines", isOn: $style.balanceLines)
+                    .help("Evens out the lines of a caption that wraps, so the last line is never one word by itself")
                 LabeledContent("Line spacing") {
                     Slider(value: $style.lineSpacing, in: 0...0.6)
                 }

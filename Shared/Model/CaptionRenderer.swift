@@ -11,6 +11,24 @@ nonisolated struct RenderSnapshot: Hashable, Sendable {
     /// How long a caption stays after its last word when nothing follows it.
     var hold: TimeInterval = 1.0
     var watermark: WatermarkSettings = .default
+    /// Where the position changes, in time order; empty when the video has one position.
+    var positionBreaks: [PositionBreak] = []
+
+    /// The time that decides the position at `time`: the start of the caption on screen, so a
+    /// caption that runs across a break stays where it began. With nothing showing, `time` itself.
+    func positionTime(at time: TimeInterval) -> TimeInterval {
+        guard !positionBreaks.isEmpty, let index = captions.visibleIndex(at: time, hold: hold) else { return time }
+        return captions[index].start
+    }
+
+    func placementSettings(at time: TimeInterval) -> PlacementSettings {
+        let section = positionBreaks.sectionIndex(at: positionTime(at: time))
+        return section == 0 ? placement : positionBreaks[section - 1].placement
+    }
+
+    func placement(at time: TimeInterval, size: CGSize) -> CaptionPlacement {
+        placementSettings(at: time).placement(for: size)
+    }
 }
 
 /// One laid-out word: where it sits and what it says after the text options are applied.
@@ -34,8 +52,18 @@ nonisolated struct CaptionLayout {
     var lines: [[LaidWord]]
     /// Bounds of the laid-out text, bottom-left origin.
     var blockRect: CGRect
+    /// For each laid-out word, its place among the caption's words. They differ once a word is not
+    /// drawn: a hidden filler, or one that was nothing but punctuation with punctuation off.
+    var sourceIndices: [Int] = []
 
     var words: [LaidWord] { lines.flatMap { $0 } }
+
+    /// Where the caption's word `index` sits among the laid-out words. A word that is not drawn
+    /// gives the drawn word before it, so the highlight waits there instead of jumping ahead.
+    func laidIndex(ofWord index: Int?) -> Int? {
+        guard let index else { return nil }
+        return sourceIndices.lastIndex { $0 <= index }
+    }
 }
 
 /// Draws captions with Core Text. Coordinates are Core Graphics' (origin bottom-left),
@@ -60,9 +88,9 @@ nonisolated enum CaptionRenderer {
     static func draw(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize, in context: CGContext) {
         guard let index = snapshot.captions.visibleIndex(at: time, hold: snapshot.hold) else { return }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
-        draw(layout, style: snapshot.style, activeIndex: shown.activeIndex, time: time, in: context)
+        draw(layout, style: snapshot.style, activeIndex: layout.laidIndex(ofWord: shown.activeIndex), time: time, in: context)
     }
 
     /// The region a caption occupies at `time`, with room for its decorations; nil when nothing shows.
@@ -70,7 +98,7 @@ nonisolated enum CaptionRenderer {
     static func region(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize) -> CGRect? {
         guard let index = snapshot.captions.visibleIndex(at: time, hold: snapshot.hold), !snapshot.captions[index].isBlank else { return nil }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
         return decoratedBounds(of: layout, style: snapshot.style).intersection(CGRect(origin: .zero, size: size))
     }
@@ -80,7 +108,7 @@ nonisolated enum CaptionRenderer {
     static func blockRectTopLeft(_ snapshot: RenderSnapshot, time: TimeInterval, size: CGSize) -> CGRect? {
         guard let index = snapshot.captions.index(at: time) ?? (snapshot.captions.isEmpty ? nil : 0), !snapshot.captions[index].isBlank else { return nil }
         let shown = displayed(snapshot.captions[index], style: snapshot.style, time: time)
-        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement.placement(for: size),
+        let layout = layout(shown.caption, style: snapshot.style, placement: snapshot.placement(at: time, size: size),
                             textOptions: snapshot.textOptions, fontSize: fontSize(for: snapshot.style, in: size), size: size)
         let rect = decoratedBounds(of: layout, style: snapshot.style)
         return CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height)
@@ -142,22 +170,27 @@ nonisolated enum CaptionRenderer {
         let spaceWidth = CGFloat(CTLineGetTypographicBounds(line(for: " "), nil, nil, nil))
         let maxWidth = max(fontSize, size.width * placement.maxWidth)
 
-        // Wrap greedily by width. Captions are grouped to fit their style, so this rarely adds lines.
-        var rows: [[(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)]] = [[]]
-        var rowWidth: CGFloat = 0
-        for word in caption.words {
+        var entries: [(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)] = []
+        var sourceIndices: [Int] = []
+        for (index, word) in caption.words.enumerated() {
             let text = style.letterCase.apply(to: TextTransforms.apply(textOptions, to: word.text))
             guard !text.isEmpty else { continue }
+            sourceIndices.append(index)
             let ctLine = line(for: text)
-            let width = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
-            if !rows[rows.count - 1].isEmpty, rowWidth + spaceWidth + width > maxWidth {
-                rows.append([])
-                rowWidth = 0
-            }
-            rowWidth += (rows[rows.count - 1].isEmpty ? 0 : spaceWidth) + width
-            rows[rows.count - 1].append((word, text, ctLine, width))
+            entries.append((word, text, ctLine, CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))))
         }
-        rows = rows.filter { !$0.isEmpty }
+        // Wrap by width. Captions are grouped to fit their style, so this rarely adds lines.
+        // Balancing then evens the lines out, so the last one is never a single stranded word.
+        let widths = entries.map(\.width)
+        let counts = style.balanceLines
+            ? balancedRows(widths, space: spaceWidth, maxWidth: maxWidth)
+            : greedyRows(widths, space: spaceWidth, maxWidth: maxWidth)
+        var rows: [[(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)]] = []
+        var next = 0
+        for count in counts {
+            rows.append(Array(entries[next..<next + count]))
+            next += count
+        }
 
         let blockHeight = CGFloat(rows.count) * lineHeight + CGFloat(max(rows.count - 1, 0)) * lineGap
         let centerY = size.height * (1 - placement.vertical)
@@ -184,7 +217,45 @@ nonisolated enum CaptionRenderer {
             lines.append(laid)
         }
         if block.isNull { block = CGRect(x: size.width / 2, y: centerY, width: 0, height: 0) }
-        return CaptionLayout(captionID: caption.id, speaker: caption.speaker, fontSize: fontSize, ascent: ascent, descent: descent, lines: lines, blockRect: block)
+        return CaptionLayout(captionID: caption.id, speaker: caption.speaker, fontSize: fontSize, ascent: ascent, descent: descent, lines: lines, blockRect: block, sourceIndices: sourceIndices)
+    }
+
+    /// How many words go on each line when every line takes as many as fit in `maxWidth`.
+    static func greedyRows(_ widths: [CGFloat], space: CGFloat, maxWidth: CGFloat) -> [Int] {
+        var rows: [Int] = []
+        var rowWidth: CGFloat = 0
+        for width in widths {
+            if let last = rows.last, last > 0, rowWidth + space + width <= maxWidth {
+                rows[rows.count - 1] += 1
+                rowWidth += space + width
+            } else {
+                rows.append(1)
+                rowWidth = width
+            }
+        }
+        return rows
+    }
+
+    /// The same number of lines as `greedyRows`, with the words shared out so the lines are as
+    /// even as they can be: the narrowest width that still wraps into that many lines.
+    static func balancedRows(_ widths: [CGFloat], space: CGFloat, maxWidth: CGFloat) -> [Int] {
+        let greedy = greedyRows(widths, space: space, maxWidth: maxWidth)
+        guard greedy.count > 1 else { return greedy }
+        var low = widths.max() ?? 0
+        var high = maxWidth
+        var best = greedy
+        // Sixteen halvings bring the width to within a hair of the best one.
+        for _ in 0..<16 where high - low > 0.5 {
+            let middle = (low + high) / 2
+            let rows = greedyRows(widths, space: space, maxWidth: middle)
+            if rows.count <= greedy.count {
+                best = rows
+                high = middle
+            } else {
+                low = middle
+            }
+        }
+        return best
     }
 
     /// The layout's bounds plus everything drawn around the text: boxes, outlines, shadows, the pop.

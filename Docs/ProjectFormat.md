@@ -9,6 +9,9 @@ files to test against.
   MIME type, where one is needed: `application/x-captioner-project`.
 - Format version: `1`. A reader must refuse a file whose `version` is higher than it knows, with
   a message asking the user to update, and must ignore keys it does not know.
+- Captioner 1.6 added keys without changing the version; each is marked "since 1.6" below. An
+  older app opens a 1.6 project and leaves those out: the captions sit in one position, hold
+  between phrases as before, and wrap unbalanced. Saving there writes the file without them.
 
 ## Two layouts
 
@@ -135,11 +138,13 @@ A shortened example (one caption, two words, colors and the poster cut):
 | `words` | array of word | yes | The words as recognized (or imported, or translated), in order. "Rebuild from Transcript" regroups these. May be empty if the video was saved before it had captions; the app then generates them. |
 | `captions` | array of caption | yes | The captions as shown, in order, without overlaps. |
 | `edited` | boolean | yes | True once the captions were changed by hand. While false, changing the style's `grouping` regroups `words` into new captions. |
-| `translation` | object | no | Present while the captions are a translation: `target` (BCP 47 tag of the language translated into), `originalWords`, `originalCaptions` (what to go back to). |
+| `translation` | object | no | Present while the captions are a translation: `target` (BCP 47 tag of the language translated into), `originalWords`, `originalCaptions` (what to go back to). Since 1.6, also `originalEdited`: `true` when the original captions had been changed by hand, so going back restores `edited`; left out when false. |
 | `speakers` | object | yes | `mode`: `"off"`, `"automatic"`, or `"2"`, `"3"`, `"4"` (how many voices to look for). `count`: how many voices the last detection found (0 if none). |
 | `style` | object | yes | See below. |
 | `placement` | object | yes | `landscape` and `portrait`, each `{vertical, alignment, horizontalInset, maxWidth}`. `vertical` is the center of the caption block, 0 at the top edge to 1 at the bottom; `alignment` is `leading`, `center` or `trailing`; the other two are fractions of the frame width. |
-| `text` | object | yes | `showPunctuation`, `titleCase`, `showCurseWords` (booleans). |
+| `positions` | array of position | no | Since 1.6. Where the captions move to a different place on the frame, in time order. See below. Left out when the video has one position. |
+| `text` | object | yes | `showPunctuation`, `titleCase`, `showCurseWords` (booleans). Since 1.6, `hideFillerWords` (boolean, false when missing): filler sounds such as "um" and "uh" are not drawn or written to caption files; their words stay in `words` and `captions` with their timing. |
+| `dictionary` | string | no | Since 1.6. The UUID of the user dictionary (a list of spellings kept in the app's settings on the Mac) applied to this video. The spellings are already in `words` and `captions`; the id only reconnects the list on a device that has it. Another device ignores it and may drop it. |
 | `watermark` | object | yes | `opacity`, `width` (fraction of the frame width), `position` (`topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom`, `bottomRight`), `margin` (fraction of the frame's shorter side). When there is a watermark, also `fileName` and `image`, the picture file's bytes in Base64 (PNG, JPEG, HEIC and so on). No `fileName` means no watermark. |
 | `fontFile` | object | no | When `style.font` is a `custom` font: `fileName` and `data` (the font file in Base64), so the project looks the same on a device that does not have the font. |
 | `poster` | string | no | A small JPEG (at most 480 pixels on its longer side) of a frame with a caption on it, for lists of projects. |
@@ -170,6 +175,22 @@ A word is `{"text","start","end"}` with an optional `"speaker"` (1 to 4). A capt
 string. A caption's own start and end are its first word's `start` and last word's `end`. A blank
 caption (it holds its place and shows nothing) has one word whose `text` is empty.
 
+Since 1.6 a caption may carry `"endsOnTime"` (boolean, false when missing). A caption normally
+stays on screen after its last word until the next caption starts, for at most the app's hold
+time (a setting, one second by default), so captions do not flicker off between phrases. One
+whose end was set by hand (dragged on the timeline or typed in Edit Timing) has `endsOnTime`
+true and leaves exactly at its last word's `end`. When a caption is split, the second part keeps
+the value and the first part goes back to false; a merged caption takes the second one's.
+
+### position (since 1.6)
+
+`{"id","time","placement"}`. `id` is a UUID string, `time` is seconds, and `placement` has the
+same shape as the top-level `placement`. The top-level `placement` applies from the start of the
+video to the first position's `time`; each position applies from its `time` to the next one's.
+A position starts at a caption, so `time` equals that caption's start and moves with it when the
+caption is retimed. The position of a caption is decided by its own start: one that is still on
+screen when the next position begins stays where it was. No two positions share a `time`.
+
 ### `style`
 
 | Key | Type | Meaning |
@@ -187,9 +208,16 @@ caption (it holds its place and shows nothing) has one word whose `text` is empt
 | `highlight` | string | How the spoken word stands out: `none`, `box`, `color`, `underline`. |
 | `popActiveWord`, `lineBackground`, `progressiveReveal`, `singleWord` | boolean | |
 | `grouping` | object | `maxWordsPerLine`, `maxLines`, `maxCharactersPerLine` (integers), `maxDuration`, `pauseBreak` (seconds). |
+| `balanceLines` | boolean | Since 1.6; true when missing. A caption that wraps onto more than one line is wrapped at the narrowest width that keeps the same number of lines, so the lines come out near equal and the last is never one stranded word. False wraps each line as full as it goes. |
 | `speakerColors` | array of color | Four colors, for speakers 1 to 4. |
 
 All of these are required when writing. A reader gives a missing one the app's default for a new style.
+
+Balanced wrapping, so every app breaks lines in the same places: measure each word and a space
+in the caption's font. Wrap greedily at the allowed width (`maxWidth` of the frame) and note the
+number of lines. Then search between the widest single word and the allowed width, halving the
+range up to 16 times or until it is under half a pixel, for the narrowest width at which greedy
+wrapping still gives no more lines than that, and use the wrap from that width.
 
 ## Saving
 
@@ -208,3 +236,5 @@ iPhone, iPad and Android.
 it finds `Sample.mp4` beside it when the app can see that folder, and asks for the video otherwise.
 `project-samples/Sample With Video.captioner` includes the video. Both were written by Captioner
 1.5 for the Mac from `Sample.mp4`, with the Karaoke style.
+`project-samples/Sample 1.6.captioner` was written by 1.6 from the same video and has the keys
+added in 1.6: two positions, a caption with `endsOnTime`, `balanceLines` and `hideFillerWords`.

@@ -8,6 +8,7 @@ struct MobilePreviewView: View {
     @Bindable var item: CaptionItem
     @Environment(AppState.self) private var appState
     @State private var dragStart: CaptionPlacement?
+    @State private var dragSection = 0
     @State private var scrubbing = false
     @State private var scrubTime: TimeInterval = 0
 
@@ -64,7 +65,11 @@ struct MobilePreviewView: View {
         DragGesture(minimumDistance: 8)
             .onChanged { value in
                 let orientation = item.orientation
-                if dragStart == nil { dragStart = item.placement[orientation] }
+                if dragStart == nil {
+                    // The position being dragged is the one the caption on screen belongs to.
+                    dragSection = item.sectionIndex(at: player.currentTime)
+                    dragStart = item.placement(inSection: dragSection)[orientation]
+                }
                 guard let start = dragStart, fitted.height > 0 else { return }
                 var placement = start
                 placement.vertical = min(0.98, max(0.02, start.vertical + value.translation.height / fitted.height))
@@ -72,7 +77,9 @@ struct MobilePreviewView: View {
                 if x < 0.3 { placement.alignment = .leading }
                 else if x > 0.7 { placement.alignment = .trailing }
                 else { placement.alignment = .center }
-                item.placement[orientation] = placement
+                var settings = item.placement(inSection: dragSection)
+                settings[orientation] = placement
+                item.setPlacement(settings, inSection: dragSection)
             }
             .onEnded { _ in
                 dragStart = nil
@@ -168,7 +175,7 @@ private struct DebugStillFrame: View {
             }
         }
         .allowsHitTesting(false)
-        .task(id: "\(time)-\(item.captions.count)-\(item.watermark.hashValue)-\(item.style.hashValue)-\(item.speakerCount)") {
+        .task(id: "\(time)-\(item.captions.count)-\(item.watermark.hashValue)-\(item.style.hashValue)-\(item.speakerCount)-\(String(describing: item.placement))-\(String(describing: item.positionBreaks))") {
             guard ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_STILL"] != nil,
                   let composition = item.makeComposition() else { return }
             let generator = AVAssetImageGenerator(asset: item.asset)
