@@ -175,7 +175,7 @@ private struct DebugStillFrame: View {
             }
         }
         .allowsHitTesting(false)
-        .task(id: "\(time)-\(item.captions.count)-\(item.watermark.hashValue)-\(item.style.hashValue)-\(item.speakerCount)") {
+        .task(id: "\(time)-\(item.captions.count)-\(item.watermark.hashValue)-\(item.style.hashValue)-\(item.speakerCount)-\(String(describing: item.placement))-\(String(describing: item.positionBreaks))") {
             guard ProcessInfo.processInfo.environment["CAPTIONER_DEBUG_STILL"] != nil,
                   let composition = item.makeComposition() else { return }
             let generator = AVAssetImageGenerator(asset: item.asset)

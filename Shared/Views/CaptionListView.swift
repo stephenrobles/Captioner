@@ -40,6 +40,16 @@ struct CaptionListView: View {
                 Text("\(item.captions.count)")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                #if os(iOS)
+                // The timeline's switch lives here on iPhone and iPad: the bar at the bottom has
+                // room for five things, and Export has to be one of them.
+                Toggle(isOn: Binding(get: { AppSettings.shared.showTimeline }, set: { AppSettings.shared.showTimeline = $0 })) {
+                    Image(systemName: "timeline.selection")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .accessibilityLabel("Timeline")
+                #endif
                 Toggle(isOn: $followPlayback) {
                     Image(systemName: "text.line.first.and.arrowtriangle.forward")
                 }
@@ -301,21 +311,20 @@ struct CaptionRow: View {
         }
         .onAppear { text = caption.text }
         .contextMenu {
-            if caption.words.count > 1 {
+            // Each of these saves what is typed in the field first, so choosing one mid-edit keeps the typing.
+            if splitWords.count > 1 {
                 Menu("Split Before") {
-                    ForEach(Array(caption.words.enumerated().dropFirst()), id: \.offset) { index, word in
-                        Button(word.text) { item.split(caption.id, atWord: index) }
+                    ForEach(Array(splitWords.enumerated().dropFirst()), id: \.offset) { index, word in
+                        Button(word) { commit(); item.split(caption.id, atWord: index) }
                     }
                 }
             }
-            Button("Merge with Next") { item.mergeWithNext(caption.id) }
+            Button("Merge with Next") { commit(); item.mergeWithNext(caption.id) }
                 .disabled(item.captions.last?.id == caption.id)
-            Button("Insert Blank Line After") { item.insertBlank(after: caption.id) }
-            #if os(macOS)
-            Button("Start New Position Here") { item.startPosition(at: caption.id) }
+            Button("Insert Blank Line After") { commit(); item.insertBlank(after: caption.id) }
+            Button("Start New Position Here") { commit(); item.startPosition(at: caption.id) }
                 .disabled(!item.canStartPosition(at: caption.id))
-            #endif
-            Button("Edit Timing…") { onEditTiming() }
+            Button("Edit Timing…") { commit(); onEditTiming() }
             #if os(macOS)
             if !caption.isBlank {
                 Menu("Add to Dictionary") {
@@ -343,6 +352,14 @@ struct CaptionRow: View {
 
     private func commit() {
         item.updateText(of: caption.id, to: text)
+    }
+
+    /// The words Split Before offers: the ones typed in the field while it differs from the caption,
+    /// which is how the caption reads once the typing is saved.
+    private var splitWords: [String] {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed != caption.text else { return caption.words.map(\.text) }
+        return typed.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
     }
 
     /// A mark on a caption that holds a word from the dictionary, so a replacement made by

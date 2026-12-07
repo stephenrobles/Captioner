@@ -87,8 +87,6 @@ struct EditorView: View {
                 Button { showPosition = true } label: { Label("Position", systemImage: "rectangle.bottomthird.inset.filled") }
                 Button { showCaptionSettings = true } label: { Label("Captions", systemImage: "captions.bubble") }
                 Button { showWatermark = true } label: { Label("Watermark", systemImage: "rectangle.inset.topright.filled") }
-                Button { settings.showTimeline.toggle() } label: { Label("Timeline", systemImage: "timeline.selection") }
-                    .symbolVariant(showTimeline ? .fill : .none)
                 Spacer()
                 // One Export button, so it is always on the bar: two of them pushed both into the
                 // overflow menu on an iPhone.
@@ -108,7 +106,9 @@ struct EditorView: View {
         // Caption and position edits register with the window's undo history.
         .onAppear { item.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in item.undoManager = manager }
-        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerCheckpoint)) { _ in undoChanges &+= 1 }
+        // Not the checkpoint notification: that one is posted on every pass of the run loop, and
+        // redrawing for each kept the app too busy to load the video.
+        .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { _ in undoChanges &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { _ in undoChanges &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { _ in undoChanges &+= 1 }
         .sheet(isPresented: $showPosition) { PositionSheet(item: item) }

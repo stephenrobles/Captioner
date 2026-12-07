@@ -76,9 +76,9 @@ nonisolated enum TextTransforms {
     /// Drops filler sounds ("um", "uh") from the text. A filler keeps its place in the caption's
     /// timing; it just isn't drawn.
     static func hidingFiller(_ text: String) -> String {
-        text.split(separator: " ", omittingEmptySubsequences: false).map { piece -> String in
-            let letters = piece.filter { $0.isLetter }.lowercased()
-            return fillers.contains(letters) ? "" : String(piece)
+        // The filler goes with its space, so a caption file reads "So, I think", not "So,  I think".
+        text.split(separator: " ", omittingEmptySubsequences: false).filter { piece in
+            !fillers.contains(piece.filter { $0.isLetter }.lowercased())
         }.joined(separator: " ")
     }
 
