@@ -59,11 +59,7 @@ final class CaptionQueue {
         var added: [CaptionItem] = []
         for url in videos where !items.contains(where: { $0.url == url }) {
             let item = CaptionItem(url: url, settings: settings)
-            item.willRestore = { [weak self, weak item] in
-                guard let self, let item else { return }
-                Self.endTextEditing()
-                if selectedID != item.id { selectedID = item.id }
-            }
+            prepareForUndo(item)
             items.append(item)
             added.append(item)
         }
@@ -73,6 +69,16 @@ final class CaptionQueue {
                 await item.load()
                 pumpTranscription()
             }
+        }
+    }
+
+    /// Before an undo or redo changes a video: finish the text being typed and bring the video
+    /// to the front, so the change is never made out of sight.
+    private func prepareForUndo(_ item: CaptionItem) {
+        item.willRestore = { [weak self, weak item] in
+            guard let self, let item else { return }
+            Self.endTextEditing()
+            if selectedID != item.id { selectedID = item.id }
         }
     }
 
@@ -390,6 +396,7 @@ final class CaptionQueue {
     @discardableResult
     private func addProject(_ contents: ProjectFile.Contents, at url: URL, video: URL) -> CaptionItem {
         let item = CaptionItem(url: video, settings: settings)
+        prepareForUndo(item)
         item.holdAccess(to: url)
         item.holdAccess(to: video)
         item.restore(from: contents, at: url)

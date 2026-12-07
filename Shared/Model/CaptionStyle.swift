@@ -230,6 +230,8 @@ nonisolated struct CaptionStyle: Codable, Hashable, Sendable, Identifiable {
     var progressiveReveal: Bool = false
     /// Only the word being spoken is on screen, one word at a time.
     var singleWord: Bool = false
+    /// Evens out the lines of a caption that wraps, so it never ends on one word by itself.
+    var balanceLines: Bool = true
 
     var grouping: CaptionGrouping = CaptionGrouping()
 
@@ -266,7 +268,7 @@ nonisolated struct CaptionStyle: Codable, Hashable, Sendable, Identifiable {
         case textColor, strokeWidth, strokeColor, shadowRadius, shadowOpacity, shadowColor
         case highlight, activeTextColor, highlightColor, popActiveWord
         case lineBackground, lineBackgroundColor, cornerRadius
-        case progressiveReveal, singleWord, grouping, speakerColors
+        case progressiveReveal, singleWord, grouping, speakerColors, balanceLines
     }
 
     /// Styles saved by an earlier version lack the keys added since; each one falls back to its
@@ -297,6 +299,7 @@ nonisolated struct CaptionStyle: Codable, Hashable, Sendable, Identifiable {
         progressiveReveal = try c.decodeIfPresent(Bool.self, forKey: .progressiveReveal) ?? progressiveReveal
         singleWord = try c.decodeIfPresent(Bool.self, forKey: .singleWord) ?? singleWord
         grouping = try c.decodeIfPresent(CaptionGrouping.self, forKey: .grouping) ?? grouping
+        balanceLines = try c.decodeIfPresent(Bool.self, forKey: .balanceLines) ?? balanceLines
         var colors = try c.decodeIfPresent([RGBAColor].self, forKey: .speakerColors) ?? Self.defaultSpeakerColors
         while colors.count < Self.maxSpeakers { colors.append(Self.defaultSpeakerColors[colors.count]) }
         speakerColors = Array(colors.prefix(Self.maxSpeakers))

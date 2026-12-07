@@ -76,7 +76,11 @@ final class CaptionItem: Identifiable {
     }
     /// The user dictionary whose spellings replace what the engine heard; nil for none.
     var dictionaryID: UUID? {
-        didSet { if oldValue != dictionaryID { applyDictionary(replacing: oldValue) } }
+        didSet {
+            guard oldValue != dictionaryID else { return }
+            applyDictionary(replacing: oldValue)
+            projectDidChange()
+        }
     }
     var watermark: WatermarkSettings {
         didSet { publish() }
@@ -760,8 +764,14 @@ extension CaptionItem {
         speakerCount = project.speakers.count
         source = project.source.kind == "subtitles" ? .subtitles(URL(fileURLWithPath: project.source.name ?? "Subtitles")) : .video
         rawWords = project.words
-        translation = project.translation.map { TranslationInfo(targetIdentifier: $0.target, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions) }
+        translation = project.translation.map {
+            TranslationInfo(targetIdentifier: $0.target, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions, hadEdits: $0.originalEdited ?? false)
+        }
+        // The captions already carry the dictionary's spellings; the choice comes back only where
+        // that dictionary exists, and without running it over them again.
+        dictionaryID = AppSettings.shared.dictionary(project.dictionary)?.id
         captions = project.captions
+        positionBreaks = (project.positions ?? []).sorted { $0.time < $1.time }
         hasEdits = project.edited
     }
 
@@ -782,12 +792,18 @@ extension CaptionItem {
         if case .custom(let name) = style.font, let data = try? Data(contentsOf: FontLibrary.directory.appending(path: name)) {
             fontFile = .init(fileName: name, data: data)
         }
-        return CaptionProject(id: projectID, created: projectCreated, modified: Date(), video: video,
+        var project = CaptionProject(id: projectID, created: projectCreated, modified: Date(), video: video,
                               language: Locale(identifier: localeIdentifier).identifier(.bcp47), source: sourceInfo, words: rawWords, captions: captions,
                               edited: hasEdits,
-                              translation: translation.map { .init(target: $0.targetIdentifier, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions) },
+                              translation: translation.map {
+                                  .init(target: $0.targetIdentifier, originalWords: $0.originalWords, originalCaptions: $0.originalCaptions,
+                                        originalEdited: $0.hadEdits ? true : nil)
+                              },
                               speakers: .init(mode: speakerMode, count: speakerCount), style: style, placement: placement, text: textOptions,
                               watermark: mark, fontFile: fontFile, poster: posterData)
+        project.positions = positionBreaks.isEmpty ? nil : positionBreaks
+        project.dictionary = dictionaryID
+        return project
     }
 
     /// A frame with a caption on it, for lists of projects.

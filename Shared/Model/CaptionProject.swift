@@ -73,6 +73,8 @@ nonisolated struct CaptionProject: Codable, Sendable {
         var target: String
         var originalWords: [TranscriptWord]
         var originalCaptions: [Caption]
+        /// Whether the original captions had been edited by hand before they were translated.
+        var originalEdited: Bool?
     }
 
     struct Speakers: Codable, Sendable {
@@ -140,10 +142,16 @@ nonisolated struct CaptionProject: Codable, Sendable {
     var fontFile: Attachment?
     /// A small JPEG of the video for lists of projects.
     var poster: Data?
+    /// Where the caption position changes during the video, in time order; absent when the
+    /// video has one position. Before the first break, `placement` applies.
+    var positions: [PositionBreak]?
+    /// The user dictionary the video used, by id. Dictionaries belong to a device's settings:
+    /// its spellings are already in the captions, and a device without it carries on with none.
+    var dictionary: UUID?
 
     private enum CodingKeys: String, CodingKey {
         case format, version, app, id, created, modified, video, language, source, words, captions, edited
-        case translation, speakers, style, placement, text, watermark, fontFile, poster
+        case translation, speakers, style, placement, text, watermark, fontFile, poster, positions, dictionary
     }
 
     init(id: UUID, created: Date, modified: Date, video: Video, language: String, source: Source, words: [TranscriptWord], captions: [Caption],
@@ -196,6 +204,8 @@ nonisolated struct CaptionProject: Codable, Sendable {
                          position: WatermarkSettings.default.position, margin: WatermarkSettings.default.margin, image: nil)
         fontFile = try c.decodeIfPresent(Attachment.self, forKey: .fontFile)
         poster = try c.decodeIfPresent(Data.self, forKey: .poster)
+        positions = try c.decodeIfPresent([PositionBreak].self, forKey: .positions)
+        dictionary = try c.decodeIfPresent(UUID.self, forKey: .dictionary)
     }
 
     /// The file's JSON: one line, dates in ISO 8601, binary values in Base64.

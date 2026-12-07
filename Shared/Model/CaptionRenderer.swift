@@ -160,22 +160,25 @@ nonisolated enum CaptionRenderer {
         let spaceWidth = CGFloat(CTLineGetTypographicBounds(line(for: " "), nil, nil, nil))
         let maxWidth = max(fontSize, size.width * placement.maxWidth)
 
-        // Wrap greedily by width. Captions are grouped to fit their style, so this rarely adds lines.
-        var rows: [[(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)]] = [[]]
-        var rowWidth: CGFloat = 0
+        var entries: [(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)] = []
         for word in caption.words {
             let text = style.letterCase.apply(to: TextTransforms.apply(textOptions, to: word.text))
             guard !text.isEmpty else { continue }
             let ctLine = line(for: text)
-            let width = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
-            if !rows[rows.count - 1].isEmpty, rowWidth + spaceWidth + width > maxWidth {
-                rows.append([])
-                rowWidth = 0
-            }
-            rowWidth += (rows[rows.count - 1].isEmpty ? 0 : spaceWidth) + width
-            rows[rows.count - 1].append((word, text, ctLine, width))
+            entries.append((word, text, ctLine, CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))))
         }
-        rows = rows.filter { !$0.isEmpty }
+        // Wrap by width. Captions are grouped to fit their style, so this rarely adds lines.
+        // Balancing then evens the lines out, so the last one is never a single stranded word.
+        let widths = entries.map(\.width)
+        let counts = style.balanceLines
+            ? balancedRows(widths, space: spaceWidth, maxWidth: maxWidth)
+            : greedyRows(widths, space: spaceWidth, maxWidth: maxWidth)
+        var rows: [[(word: TranscriptWord, text: String, line: CTLine, width: CGFloat)]] = []
+        var next = 0
+        for count in counts {
+            rows.append(Array(entries[next..<next + count]))
+            next += count
+        }
 
         let blockHeight = CGFloat(rows.count) * lineHeight + CGFloat(max(rows.count - 1, 0)) * lineGap
         let centerY = size.height * (1 - placement.vertical)
@@ -203,6 +206,44 @@ nonisolated enum CaptionRenderer {
         }
         if block.isNull { block = CGRect(x: size.width / 2, y: centerY, width: 0, height: 0) }
         return CaptionLayout(captionID: caption.id, speaker: caption.speaker, fontSize: fontSize, ascent: ascent, descent: descent, lines: lines, blockRect: block)
+    }
+
+    /// How many words go on each line when every line takes as many as fit in `maxWidth`.
+    static func greedyRows(_ widths: [CGFloat], space: CGFloat, maxWidth: CGFloat) -> [Int] {
+        var rows: [Int] = []
+        var rowWidth: CGFloat = 0
+        for width in widths {
+            if let last = rows.last, last > 0, rowWidth + space + width <= maxWidth {
+                rows[rows.count - 1] += 1
+                rowWidth += space + width
+            } else {
+                rows.append(1)
+                rowWidth = width
+            }
+        }
+        return rows
+    }
+
+    /// The same number of lines as `greedyRows`, with the words shared out so the lines are as
+    /// even as they can be: the narrowest width that still wraps into that many lines.
+    static func balancedRows(_ widths: [CGFloat], space: CGFloat, maxWidth: CGFloat) -> [Int] {
+        let greedy = greedyRows(widths, space: space, maxWidth: maxWidth)
+        guard greedy.count > 1 else { return greedy }
+        var low = widths.max() ?? 0
+        var high = maxWidth
+        var best = greedy
+        // Sixteen halvings bring the width to within a hair of the best one.
+        for _ in 0..<16 where high - low > 0.5 {
+            let middle = (low + high) / 2
+            let rows = greedyRows(widths, space: space, maxWidth: middle)
+            if rows.count <= greedy.count {
+                best = rows
+                high = middle
+            } else {
+                low = middle
+            }
+        }
+        return best
     }
 
     /// The layout's bounds plus everything drawn around the text: boxes, outlines, shadows, the pop.
