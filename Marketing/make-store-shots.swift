@@ -1,12 +1,14 @@
-// Draws the iPhone and iPad App Store screenshots: a headline over each, and the app in Apple's
-// device frames, on a dark purple taken from the icon. Asked for by Stephen on 2026-12-05, in the
+// Draws the App Store screenshots for iPhone, iPad, iPhone Duo and the Mac: a headline over each, and
+// the app in Apple's device frames (a window, on the Mac), on a dark purple taken from the icon. Asked for by Stephen on 2026-12-05, in the
 // style of WaveCast's store pages (a headline at the top, the device running off the bottom edge).
 //
 //     cd Marketing && swift make-store-shots.swift
 //
 // Reads AppStore/iPhone-iPad/framed/ (the captures in raw/, put in their devices by the Frames
 // CLI: see the README there) and writes AppStore/iPhone-iPad/iphone-0N.png (1320 × 2868) and
-// ipad-0N.png (2064 × 2752).
+// ipad-0N.png (2064 × 2752). The Mac pages (AppStore/Mac/mac-0N.png, 2880 × 1800) are drawn from
+// the window captures in AppStore/Mac/raw/, and the iPhone Duo pages (AppStore/iPhone-Duo/duo-0N.png,
+// 2853 × 2007) from AppStore/iPhone-Duo/framed/. A set whose captures are missing is skipped.
 import AppKit
 import CoreGraphics
 import ImageIO
@@ -22,7 +24,7 @@ func load(_ path: String) -> CGImage {
 }
 
 /// A device in its frame on a clear background, cut down to the device itself.
-func framed(_ name: String) -> CGImage {
+func framed(_ name: String, in folder: String = folder) -> CGImage {
     let image = load("\(folder)/framed/\(name)_framed.png")
     let w = image.width, h = image.height
     var pixels = [UInt8](repeating: 0, count: w * h * 4)
@@ -203,5 +205,41 @@ do {
     page(4) { c, top in
         c.device(pad.home, x: W * 0.44, top: top, width: 1560)
         c.device(phone.save, x: W * 0.78, top: top + 520, width: 700)
+    }
+}
+
+// MARK: - Mac, 2880 × 1800
+
+// One line of headline, and the app's window (captured with `screencapture -o -l`, so its corners
+// are clear and it has no shadow of its own) running off the bottom edge.
+if FileManager.default.fileExists(atPath: "AppStore/Mac/raw/editor.png") {
+    let W: CGFloat = 2880
+    let lines = ["Animated captions, word by word", "Fifteen styles, all yours to change",
+                 "Fix the words, retime on a timeline", "Save projects, pick up where you left off"]
+    for (n, name) in ["editor", "gallery", "timeline", "home"].enumerated() {
+        let c = Canvas(2880, 1800)
+        c.background()
+        var top: CGFloat = 120
+        if n == 0 { top = c.brandMark(top: 80, iconSize: 104) + 44 }
+        let bottom = c.headline([lines[n]], size: 118, top: top, width: W - 400)
+        c.device(load("AppStore/Mac/raw/\(name).png"), x: W / 2, top: bottom + 70, width: n == 0 ? 2300 : 2440)
+        c.save("AppStore/Mac/mac-0\(n + 1).png")
+    }
+}
+
+// MARK: - iPhone Duo, 2853 × 2007 (the inner display, unfolded)
+
+if FileManager.default.fileExists(atPath: "AppStore/iPhone-Duo/framed/editor_framed.png") {
+    let W: CGFloat = 2853
+    let lines = ["Animated captions, word by word", "Fifteen styles, all yours to change",
+                 "Fix the words, retime on a timeline", "Save projects, pick up where you left off"]
+    for (n, name) in ["editor", "gallery", "timeline", "home"].enumerated() {
+        let c = Canvas(2853, 2007)
+        c.background()
+        var top: CGFloat = 130
+        if n == 0 { top = c.brandMark(top: 90, iconSize: 110) + 48 }
+        let bottom = c.headline([lines[n]], size: 124, top: top, width: W - 400)
+        c.device(framed(name, in: "AppStore/iPhone-Duo"), x: W / 2, top: bottom + 80, width: n == 0 ? 2300 : 2480)
+        c.save("AppStore/iPhone-Duo/duo-0\(n + 1).png")
     }
 }

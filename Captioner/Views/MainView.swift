@@ -198,6 +198,8 @@ struct ItemDetailView: View {
             try? await Task.sleep(for: .milliseconds(800))
             if let id = env["CAPTIONER_DEBUG_STYLE"], let preset = CaptionStyle.preset(id: id) { item.style = preset }
             if let seconds = env["CAPTIONER_DEBUG_SEEK"].flatMap(Double.init) { appState.player.seek(to: seconds) }
+            // CAPTIONER_DEBUG_SHEET=gallery opens the style gallery, for captures.
+            if env["CAPTIONER_DEBUG_SHEET"] == "gallery" { appState.showGallery = true }
             // CAPTIONER_DEBUG_KEYS=l,l,k presses those keys one second apart (space, left, right, up, down or a letter).
             if let keys = env["CAPTIONER_DEBUG_KEYS"] { await KeyboardController.shared.debugPress(keys) }
         }
