@@ -5,42 +5,6 @@ Apple's on-device speech engine (the `SpeechAnalyzer` / `SpeechTranscriber` API 
 groups the words into short captions, lets you fix the text and pick a style, and exports a new
 video file with the captions burned in.
 
-## This fork
-
-This is a fork of [stephenrobles/Captioner](https://github.com/stephenrobles/Captioner) with
-extra editing features for the Mac app. The original app, its design and nearly all of the code
-are Stephen Robles's work; see his repository for releases and the App Store version.
-
-What this fork adds:
-
-- **Position sections**: different caption positions within one video. Right-click a caption
-  and choose "Start New Position Here", drag the divider to move the break, and set each
-  section's position with the usual controls. For videos that cut between layouts, such as
-  full screen and split screen.
-- **Keyboard playback**: Space, J, K, L and the arrow keys drive the player whenever you are
-  not typing in a caption, with editable shortcuts and a skip interval in Settings › Controls.
-- **Undo and redo** (⌘Z, ⇧⌘Z) for caption and position edits.
-- **User dictionaries**: spellings for names and brands the speech engine gets wrong, applied
-  per video, with a default in Settings › Dictionary.
-- **Settings › Folders**: the output folder (Same as Source or a custom folder) alongside the
-  watched folders.
-- **Fixes**: splitting a caption while its text box has focus; dragging a caption's start on
-  the timeline; a caption whose end you moved now leaves the screen at that end.
-
-Each of these is described with the rest of the features below.
-
-**Status.** Tested by hand on the Mac only (macOS 27, Xcode 27). The iPhone and iPad target
-builds and renders position sections and dictionary spellings, but the new features have no
-editing controls there and have not been tried on a device. There is no automated test suite.
-Treat it as work in progress.
-
-**Branches.** `dev` has everything and is the branch to build. `main` mirrors the original
-repository. Each change also has its own branch (`feature/…`, `fix/…`) cut from `main`, so any
-one of them can be reviewed or merged without the others.
-
-**Building.** Open `Captioner.xcodeproj` in Xcode 27 and choose your own team under Signing &
-Capabilities for the Captioner target; the project is set to the original author's team.
-
 - Drop one or more videos on the window or the Dock icon, or use File › Add Videos… (⌘O).
   Each video is transcribed as soon as it lands in the queue, one at a time.
 - **Projects**: File › Save Project (⌘S) writes a `.captioner` file with one video's captions,
@@ -57,7 +21,8 @@ Capabilities for the Captioner target; the project is set to the original author
   font installed on the Mac, or a `.ttf` / `.otf` file you add; weight, size, case, tracking;
   colors for the text, the active word, its highlight box or underline, line backgrounds,
   outline and shadow; "pop" and "words appear as spoken" animations; and how many words and
-  lines go in a caption. The default style matches a white bold sans serif with a magenta box
+  lines go in a caption. Balance lines (on by default) evens out a caption that wraps, so the
+  last line is never one stranded word; turn it off to fill each line before starting the next. The default style matches a white bold sans serif with a magenta box
   behind the spoken word, one line of about four words.
 - **Saved styles**: after editing a style in the inspector, the bookmark button next to its name
   saves it under your own name (or updates the saved copy). Saved styles live in the gallery's
@@ -67,15 +32,19 @@ Capabilities for the Captioner target; the project is set to the original author
 - **Position** is kept separately for 16:9 and 9:16 frames: a vertical slider, left / center /
   right alignment, side margin and maximum width. Drag the caption in the preview to move it.
   Defaults: three quarters of the way down a portrait frame, near the bottom of a landscape one.
-- **Position sections** (Mac): right-click a caption and choose "Start New Position Here" to give
+- **Position sections**: right-click a caption and choose "Start New Position Here" to give
   everything from that caption on its own position, until the next break. A divider and a colored
   edge mark each section in the caption list, and a colored band under the timeline ruler shows
   where they fall. The Position controls and dragging in the preview change the section at the
   playhead; drag a divider onto another caption (or right-click it for Move Break Up / Down) to
   start the position there instead, and right-click a divider to remove its break. A break is kept as a time, so it survives
   "Rebuild from Transcript", and a caption stays in the position of the section it starts in, so
-  it never moves while it is on screen. Style and size stay the same across sections.
-- **Transcription controls**: show punctuation, title case, show curse words. They apply when
+  it never moves while it is on screen. Style and size stay the same across sections. On iPhone
+  and iPad the command is in a caption's long-press menu, and the Position sheet and dragging in
+  the preview change the section at the playhead; moving or removing a break is done on the Mac
+  or with Undo.
+- **Transcription controls**: show punctuation, title case, show curse words, hide filler words
+  ("um", "uh", "er", "hmm" and the like). They apply when
   captions are drawn, so toggling them never loses an edit. With curse words hidden the engine's
   own etiquette replacements are requested as well, so generating again restores the words.
 - **Translate to**: after captions exist, pick a target language and Apple's on-device
@@ -161,19 +130,22 @@ Capabilities for the Captioner target; the project is set to the original author
 
 The `Captioner iOS` target (`CaptionerMobile/`) is the same engine with an iPhone-first shell:
 a queue list, an editor with the live preview, caption list and a bottom bar for the Style,
-Position and Captions sheets, and Export. Videos come from the Photos picker, the Files picker,
+Position, Captions and Watermark sheets, and Export. Undo and Redo are in the top bar beside the
+project's Save button; they take back the same edits as on the Mac. The switch that shows the
+timeline is in the caption list's header. Videos come from the Photos picker, the Files picker,
 or "Open in Captioner" and are copied into Documents/Imports; exports land in Documents/Exports
 (visible in the Files app) and are added to Photos unless that is turned off in Settings.
-Export Captions Only (Transparent), beside Export in the editor's bottom bar, writes the transparent
+The Export button opens a short menu: Export Video, or Export Captions Only (Transparent), which writes the transparent
 `<name> Captions.mov` there too; it is never added to Photos, which can re-encode a video on
 its way out and drop the alpha channel, so its Exported alert only offers Share….
 Return, or the Done button above the keyboard, finishes a caption edit; the context menu (long
-press) has the same split, merge, blank line and timing commands as the Mac. The Captions sheet's
+press) has the same split, merge, blank line, new position and timing commands as the Mac. The Captions sheet's
 Caption File section writes an SRT, VTT or text file into Captioner's folder in Files and opens the
 share sheet; the Exported alert's Share… button opens the share sheet for the video. On wide screens
 (iPad, or an unfolded iPhone: a regular width class or at least 600 points) the editor puts the video
 on the left and the caption list beside it instead of stacking them.
-Watched folders, Open at Login and Sparkle are Mac-only. Translation, saved styles, fonts
+Watched folders, dictionaries, keyboard playback, Open at Login and Sparkle are Mac-only (a video
+that had a dictionary on the Mac keeps its spellings here). Translation, saved styles, fonts
 (system designs, installed families, or imported files), speakers (in the Captions sheet) and the
 watermark (its own sheet, with images from Photos or Files) work the same way as on the Mac.
 
