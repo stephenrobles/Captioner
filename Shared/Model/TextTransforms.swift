@@ -6,8 +6,31 @@ nonisolated struct TextOptions: Codable, Hashable, Sendable {
     var showPunctuation = true
     var titleCase = false
     var showCurseWords = true
+    /// Leaves "um", "uh" and the like out of what is drawn. The words stay in the caption.
+    var hideFillerWords = false
 
     static let `default` = TextOptions()
+
+    init(showPunctuation: Bool = true, titleCase: Bool = false, showCurseWords: Bool = true, hideFillerWords: Bool = false) {
+        self.showPunctuation = showPunctuation
+        self.titleCase = titleCase
+        self.showCurseWords = showCurseWords
+        self.hideFillerWords = hideFillerWords
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case showPunctuation, titleCase, showCurseWords, hideFillerWords
+    }
+
+    /// Options saved before a switch existed (settings from an earlier version, a project from
+    /// another device) lack its key; each one falls back to its default instead of failing.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        showPunctuation = try c.decodeIfPresent(Bool.self, forKey: .showPunctuation) ?? true
+        titleCase = try c.decodeIfPresent(Bool.self, forKey: .titleCase) ?? false
+        showCurseWords = try c.decodeIfPresent(Bool.self, forKey: .showCurseWords) ?? true
+        hideFillerWords = try c.decodeIfPresent(Bool.self, forKey: .hideFillerWords) ?? false
+    }
 }
 
 nonisolated enum TextTransforms {
@@ -16,6 +39,7 @@ nonisolated enum TextTransforms {
         if !options.showPunctuation { result = strippingPunctuation(result) }
         if !options.showCurseWords { result = maskingProfanity(result) }
         if options.titleCase { result = titleCased(result) }
+        if options.hideFillerWords { result = hidingFiller(result) }
         return result
     }
 
@@ -48,6 +72,17 @@ nonisolated enum TextTransforms {
             return word
         }.joined(separator: " ")
     }
+    
+    /// Drops filler sounds ("um", "uh") from the text. A filler keeps its place in the caption's
+    /// timing; it just isn't drawn.
+    static func hidingFiller(_ text: String) -> String {
+        text.split(separator: " ", omittingEmptySubsequences: false).map { piece -> String in
+            let letters = piece.filter { $0.isLetter }.lowercased()
+            return fillers.contains(letters) ? "" : String(piece)
+        }.joined(separator: " ")
+    }
+
+    private static let fillers: Set<String> = ["uhm", "um", "umm", "eh", "uh", "uhh", "er", "erm", "mm", "hmm"]
 
     /// Replaces common English profanity with its first letter and asterisks ("f***").
     static func maskingProfanity(_ text: String) -> String {

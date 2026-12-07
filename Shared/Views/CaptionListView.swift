@@ -56,6 +56,8 @@ struct CaptionListView: View {
                 } description: {
                     Text(item.isTranscribing ? "Captions appear here as the speech is recognized." : "Captions are generated from the video's audio, or import a subtitle file in the inspector.")
                 }
+                // Fills the list's space, so the layout is the same with and without captions.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Looked up once for the whole list: the rows redraw with the player's clock.
                 let spellings = item.dictionarySpellings
