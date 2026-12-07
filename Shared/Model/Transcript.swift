@@ -18,11 +18,27 @@ nonisolated struct Caption: Codable, Hashable, Identifiable, Sendable {
     var words: [TranscriptWord]
     /// The speaker this caption is colored for, 1…4; nil draws it in the style's text color.
     var speaker: Int? = nil
+    /// Set once the caption's timing has been changed by hand: it then leaves the screen at
+    /// its own end instead of holding until the next caption, which is what it was dragged for.
+    var endsOnTime = false
 
-    init(id: UUID = UUID(), words: [TranscriptWord], speaker: Int? = nil) {
+    init(id: UUID = UUID(), words: [TranscriptWord], speaker: Int? = nil, endsOnTime: Bool = false) {
         self.id = id
         self.words = words
         self.speaker = speaker
+        self.endsOnTime = endsOnTime
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, words, speaker, endsOnTime
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        words = try container.decode([TranscriptWord].self, forKey: .words)
+        speaker = try container.decodeIfPresent(Int.self, forKey: .speaker)
+        endsOnTime = try container.decodeIfPresent(Bool.self, forKey: .endsOnTime) ?? false
     }
 
     var start: TimeInterval { words.first?.start ?? 0 }
@@ -51,7 +67,7 @@ nonisolated struct Caption: Codable, Hashable, Identifiable, Sendable {
     /// proportion to their length so highlighting still moves at roughly the spoken pace.
     func replacingText(_ text: String) -> Caption {
         let pieces = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
-        guard !pieces.isEmpty else { return Caption(id: id, words: [TranscriptWord(text: "", start: start, end: end, speaker: speaker)], speaker: speaker) }
+        guard !pieces.isEmpty else { return Caption(id: id, words: [TranscriptWord(text: "", start: start, end: end, speaker: speaker)], speaker: speaker, endsOnTime: endsOnTime) }
         let span = max(duration, 0.2)
         let totalLength = Double(pieces.reduce(0) { $0 + $1.count })
         var cursor = start
@@ -63,7 +79,7 @@ nonisolated struct Caption: Codable, Hashable, Identifiable, Sendable {
             cursor = wordEnd
         }
         newWords[newWords.count - 1].end = end
-        return Caption(id: id, words: newWords, speaker: speaker)
+        return Caption(id: id, words: newWords, speaker: speaker, endsOnTime: endsOnTime)
     }
 
     func retimed(start newStart: TimeInterval, end newEnd: TimeInterval) -> Caption {
@@ -76,7 +92,7 @@ nonisolated struct Caption: Codable, Hashable, Identifiable, Sendable {
                            end: newStart + (word.end - start) * scale,
                            speaker: word.speaker)
         }
-        return Caption(id: id, words: moved, speaker: speaker)
+        return Caption(id: id, words: moved, speaker: speaker, endsOnTime: endsOnTime)
     }
 }
 
@@ -94,9 +110,10 @@ nonisolated extension Array where Element == Caption {
 
     /// When caption `index` leaves the screen: it holds until the next caption begins, up to
     /// `hold` seconds after its last word, so captions do not flicker off between phrases.
+    /// A caption timed by hand does not hold: it ends where it was put.
     func displayEnd(of index: Int, hold: TimeInterval) -> TimeInterval {
         let caption = self[index]
-        let natural = caption.end + hold
+        let natural = caption.endsOnTime ? caption.end : caption.end + hold
         if index + 1 < count { return Swift.min(natural, self[index + 1].start) }
         return natural
     }

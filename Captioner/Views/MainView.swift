@@ -150,6 +150,7 @@ struct MainView: View {
 struct ItemDetailView: View {
     @Bindable var item: CaptionItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
     @State private var resizeStartHeight: Double?
 
     private var settings: AppSettings { AppSettings.shared }
@@ -175,6 +176,8 @@ struct ItemDetailView: View {
             player.load(asset: item.asset, makeComposition: { item.makeComposition() }, duration: item.duration)
             item.onRenderChange = { player.refreshFrame() }
         }
+        .onAppear { item.undoManager = undoManager }
+        .onChange(of: undoManager) { _, manager in item.undoManager = manager }
         .onDisappear {
             item.onRenderChange = nil
         }
@@ -195,6 +198,8 @@ struct ItemDetailView: View {
             try? await Task.sleep(for: .milliseconds(800))
             if let id = env["CAPTIONER_DEBUG_STYLE"], let preset = CaptionStyle.preset(id: id) { item.style = preset }
             if let seconds = env["CAPTIONER_DEBUG_SEEK"].flatMap(Double.init) { appState.player.seek(to: seconds) }
+            // CAPTIONER_DEBUG_KEYS=l,l,k presses those keys one second apart (space, left, right, up, down or a letter).
+            if let keys = env["CAPTIONER_DEBUG_KEYS"] { await KeyboardController.shared.debugPress(keys) }
         }
         // Development aid: CAPTIONER_DEBUG_TRANSLATE=es translates each video as soon as its captions are ready.
         .onChange(of: item.status) { _, status in

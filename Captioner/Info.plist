@@ -49,6 +49,16 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>fm.beard.Captioner.position-break</string>
+			<key>UTTypeDescription</key>
+			<string>Captioner Position Break</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Captioner listens to the speech in your videos to generate captions, entirely on this Mac.</string>

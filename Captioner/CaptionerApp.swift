@@ -20,6 +20,7 @@ struct CaptionerApp: App {
                 .environment(queue)
                 .environment(appState)
                 .frame(minWidth: 960, minHeight: 600)
+                .onAppear { KeyboardController.shared.install(appState: appState, queue: queue) }
         }
         .defaultSize(width: 1320, height: 820)
         .commands {

@@ -39,6 +39,8 @@ nonisolated enum TextTransforms {
     static func titleCased(_ text: String) -> String {
         text.split(separator: " ", omittingEmptySubsequences: false).map { piece -> String in
             guard let first = piece.firstIndex(where: { $0.isLetter }) else { return String(piece) }
+            // A word with capitals of its own after the first letter ("iPhone", "eBay") is spelled on purpose.
+            if piece[piece.index(after: first)...].contains(where: { $0.isUppercase }), piece[first].isLowercase { return String(piece) }
             var word = String(piece)
             let offset = piece.distance(from: piece.startIndex, to: first)
             let index = word.index(word.startIndex, offsetBy: offset)

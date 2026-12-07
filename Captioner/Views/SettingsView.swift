@@ -44,20 +44,6 @@ struct SettingsView: View {
             Tab("Export", systemImage: "square.and.arrow.up") {
                 Form {
                     Section("Export") {
-                        Picker("Save exports", selection: $settings.exportLocation) {
-                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        if settings.exportLocation == .folder {
-                            LabeledContent("Folder") {
-                                HStack {
-                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not chosen")
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Button("Choose…") { chooseFolder() }
-                                }
-                            }
-                        }
                         Picker("Video codec", selection: $settings.exportCodec) {
                             ForEach(ExportCodec.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
@@ -80,8 +66,41 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
             }
-            Tab("Watched Folders", systemImage: "folder.badge.gearshape") {
+            Tab("Controls", systemImage: "keyboard") {
+                ControlsSettings()
+            }
+            Tab("Dictionary", systemImage: "character.book.closed") {
+                DictionarySettings()
+            }
+            Tab("Folders", systemImage: "folder") {
                 Form {
+                    Section {
+                        Picker("Save to", selection: $settings.exportLocation) {
+                            ForEach(ExportLocation.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        if settings.exportLocation == .folder {
+                            LabeledContent("Custom folder") {
+                                HStack {
+                                    Text(settings.exportFolderPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "None selected")
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button("Choose…") { chooseFolder() }
+                                }
+                            }
+                            if settings.exportFolderPath == nil {
+                                Text("Until you choose a folder, exports are saved in the same folder as the source.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } header: {
+                        Text("Output Folder")
+                    } footer: {
+                        Text("Same as Source saves each exported video in the folder its source file is in. Custom Folder saves them all in one place. Videos from watched folders are saved the same way.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     WatchedFoldersSettings()
                 }
                 .formStyle(.grouped)
@@ -118,7 +137,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "Choose where exported videos are saved."
+        panel.message = "Choose the output folder for exported videos."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         settings.exportFolderPath = url.path
     }

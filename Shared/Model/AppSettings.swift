@@ -6,8 +6,8 @@ nonisolated enum ExportLocation: String, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .nextToOriginal: "Next to the original"
-        case .folder: "A folder you choose"
+        case .nextToOriginal: "Same as Source"
+        case .folder: "Custom Folder"
         }
     }
 }
@@ -80,6 +80,14 @@ final class AppSettings {
     var timelineHeight: Double {
         didSet { defaults.set(timelineHeight, forKey: "timelineHeight") }
     }
+    /// The user's lists of tricky words and how the speech engine mishears them.
+    var dictionaries: [UserDictionary] {
+        didSet { store(dictionaries, key: "dictionaries") }
+    }
+    /// The dictionary new videos start with; nil for none.
+    var defaultDictionaryID: UUID? {
+        didSet { defaults.set(defaultDictionaryID?.uuidString, forKey: "defaultDictionaryID") }
+    }
 
     private init() {
         localeIdentifier = LanguageCatalog.normalized(defaults.string(forKey: "localeIdentifier") ?? Locale.current.identifier)
@@ -99,9 +107,39 @@ final class AppSettings {
         saveToPhotos = defaults.object(forKey: "saveToPhotos") as? Bool ?? true
         showTimeline = defaults.object(forKey: "showTimeline") as? Bool ?? true
         timelineHeight = defaults.object(forKey: "timelineHeight") as? Double ?? 130
+        dictionaries = Self.load([UserDictionary].self, key: "dictionaries", from: defaults) ?? []
+        // A default that names a dictionary that is gone means no default.
+        let savedDefault = defaults.string(forKey: "defaultDictionaryID").flatMap { UUID(uuidString: $0) }
+        defaultDictionaryID = dictionaries.contains { $0.id == savedDefault } ? savedDefault : nil
     }
 
     var locale: Locale { Locale(identifier: localeIdentifier) }
+
+    // MARK: - Dictionaries
+
+    func dictionary(_ id: UUID?) -> UserDictionary? {
+        guard let id else { return nil }
+        return dictionaries.first { $0.id == id }
+    }
+
+    /// Replaces a dictionary's contents; the videos using it pick the change up from the queue.
+    func update(_ dictionary: UserDictionary) {
+        guard let index = dictionaries.firstIndex(where: { $0.id == dictionary.id }) else { return }
+        dictionaries[index] = dictionary
+    }
+
+    @discardableResult
+    func addDictionary(named name: String) -> UserDictionary {
+        let dictionary = UserDictionary(name: name)
+        dictionaries.append(dictionary)
+        if dictionaries.count == 1 { defaultDictionaryID = dictionary.id }
+        return dictionary
+    }
+
+    func removeDictionary(_ id: UUID) {
+        dictionaries.removeAll { $0.id == id }
+        if defaultDictionaryID == id { defaultDictionaryID = nil }
+    }
 
     // MARK: - Saved and default styles
 
